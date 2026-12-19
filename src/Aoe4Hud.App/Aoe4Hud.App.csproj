@@ -14,6 +14,7 @@
     <Content Include="$(PkgTesseract)/x64/*.dll" Link="ocr/%(Filename)%(Extension)" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ocr/tessdata/eng.traineddata" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../notices/*" Link="notices/%(Filename)%(Extension)" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="voice/**/*" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <Resource Include="Ranks/*.png" />

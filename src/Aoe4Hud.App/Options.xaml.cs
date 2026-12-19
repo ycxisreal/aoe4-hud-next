@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Aoe4Hud.Core;
 
 namespace Aoe4Hud.App;
@@ -19,7 +20,8 @@ public partial class Options : Window
         Ids.ItemsSource = Draft.History;
         Ids.Text = Draft.PlayerId;
         Frequency.SelectedIndex = Draft.Hz - 1;
-        Voices.Items.Add("自动选择");
+        Engine.SelectedIndex = Draft.UseMelo ? 0 : 1;
+        Voices.Items.Add("自动选择中文");
         foreach (var name in speaker.Names()) Voices.Items.Add(name);
         Voices.SelectedIndex = Math.Max(0, Voices.Items.IndexOf(Draft.Voice));
         Closed += (_, _) => speaker.Stop();
@@ -60,11 +62,21 @@ public partial class Options : Window
         DataContext = Draft;
     }
 
+    // 系统音色独立保存，切换模式不清空原来的选择。
+    private void ChangeEngine(object sender, SelectionChangedEventArgs e)
+    {
+        speaker.Stop();
+        Draft.UseMelo = Engine.SelectedIndex == 0;
+        VoicePanel.Visibility = Draft.UseMelo ? Visibility.Collapsed : Visibility.Visible;
+        VoiceInfo.Text = Draft.UseMelo ? "离线中文神经语音。自定义提醒首次合成需要几秒钟。" : "使用 Windows 已安装的语音，默认优先选择中文。";
+    }
+
     // 提交前试听当前参数。
     private void Listen(object sender, RoutedEventArgs e)
     {
         Draft.Voice = Voices.SelectedIndex > 0 ? (string)Voices.SelectedItem : "";
-        if (speaker.Say(Draft, "请注意人口") is { } error) MessageBox.Show(this, error);
+        speaker.Stop();
+        _ = speaker.Say(Draft, "请注意人口", error => VoiceInfo.Text = error);
     }
 
     // 校验玩家 ID 和其余控制项。
@@ -77,52 +89,5 @@ public partial class Options : Window
         catch (System.IO.InvalidDataException ex) { MessageBox.Show(this, ex.Message); return; }
         Draft.Remember();
         DialogResult = true;
-    }
-}
-
-internal sealed class SpeechQueue
-{
-    private dynamic? voice;
-
-    // 通过 Windows SAPI 枚举本机语音，允许没有安装语音的系统继续使用文字提醒。
-    internal string[] Names()
-    {
-        try
-        {
-            voice ??= Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice", true)!);
-            var names = new List<string>();
-            foreach (dynamic item in voice!.GetVoices()) names.Add(item.GetDescription());
-            return names.ToArray();
-        }
-        catch (Exception) { return []; }
-    }
-
-    // 异步顺序播放纯文本，避免等待语音时阻塞界面。
-    internal string? Say(Preferences settings, string message)
-    {
-        try
-        {
-            voice ??= Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice", true)!);
-            foreach (dynamic item in voice!.GetVoices())
-            {
-                string name = item.GetDescription();
-                if (settings.Voice.Length == 0 ? !name.Contains("Chinese") && !name.Contains("中文") : name != settings.Voice)
-                    continue;
-                voice.Voice = item;
-                break;
-            }
-            voice.Rate = settings.Rate;
-            voice.Volume = settings.Volume;
-            voice.Speak(message, 17);
-            return null;
-        }
-        catch (Exception ex) { return "无法播放语音 · " + ex.Message; }
-    }
-
-    // 切换方案时中断旧语音并清除队列。
-    internal void Stop()
-    {
-        try { voice?.Speak("", 3); }
-        catch (Exception) { voice = null; }
     }
 }

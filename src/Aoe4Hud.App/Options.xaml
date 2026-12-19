@@ -73,7 +73,16 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <CheckBox IsChecked="{Binding Speech}" Content="启用语音播报" Margin="0,0,0,20"/>
-                        <ComboBox Style="{StaticResource Picker}" x:Name="Voices" Margin="0,0,0,16"/>
+                        <TextBlock Text="语音引擎" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <ComboBox Style="{StaticResource Picker}" x:Name="Engine" SelectionChanged="ChangeEngine">
+                            <ComboBoxItem Content="MeloTTS  ·  中文自然语音（推荐）"/>
+                            <ComboBoxItem Content="Windows  ·  系统语音"/>
+                        </ComboBox>
+                        <StackPanel x:Name="VoicePanel" Margin="0,12,0,0">
+                            <TextBlock Text="系统音色" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <ComboBox Style="{StaticResource Picker}" x:Name="Voices"/>
+                        </StackPanel>
+                        <TextBlock x:Name="VoiceInfo" TextWrapping="Wrap" Foreground="#617586" FontSize="13" Margin="0,8,0,16"/>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="语速" Width="75" Style="{StaticResource Caption}"/>
                         <TextBlock x:Name="RateLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudRate, Path=Value, StringFormat='{}{0:0}'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
@@ -85,7 +94,6 @@
                         <Slider x:Name="HudVolume" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
                         <Button Content="试听提醒" HorizontalAlignment="Left" Click="Listen" Margin="0,18"/>
-                        <TextBlock Text="使用 Windows 本机语音，默认优先选择中文。" Style="{StaticResource Caption}"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -415,8 +415,8 @@ public partial class MainWindow
         {
             Events.Items.Insert(0, $"{frame.Stamp:HH:mm:ss}     {rule.Message}");
             if (Events.Items.Count > 100) Events.Items.RemoveAt(100);
-            if (workspace.Settings.Speech && speaker.Say(workspace.Settings, rule.Message) is { } error)
-                Status.Text = error;
+            if (workspace.Settings.Speech)
+                _ = speaker.Say(workspace.Settings, rule.Message, error => Status.Text = error);
         }
         if (frame.Alerts.Length > 0)
         {

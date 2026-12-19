@@ -21,8 +21,16 @@ foreach ($item in 'README.md','docs') {
 $runtime = Split-Path -Parent (Get-Command dotnet.exe).Source
 Copy-Item -LiteralPath (Join-Path $runtime 'LICENSE.txt') -Destination (Join-Path $bundle 'notices\dotnet-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $runtime 'ThirdPartyNotices.txt') -Destination (Join-Path $bundle 'notices\dotnet-ThirdPartyNotices.txt')
-foreach ($file in 'Aoe4Hud.App.exe','ocr\tesseract50.dll','ocr\leptonica-1.82.0.dll','ocr\tessdata\eng.traineddata') {
+foreach ($file in 'Aoe4Hud.App.exe','ocr\tesseract50.dll','ocr\leptonica-1.82.0.dll','ocr\tessdata\eng.traineddata',
+    'voice\model.int8.onnx','voice\lexicon.txt','voice\tokens.txt','voice\number.fst','voice\date.fst','voice\new_heteronym.fst') {
     if (!(Test-Path -LiteralPath (Join-Path $bundle $file))) { throw "缺少 $file" }
+}
+# 按提醒原文检查预生成的音频，避免发布过期的预设。
+$presets = Get-Content -LiteralPath (Join-Path $project 'src\Aoe4Hud.Core\Presets.json') -Raw -Encoding utf8 | ConvertFrom-Json
+foreach ($rule in $presets) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($rule.Message)
+    $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).Substring(0,24)
+    if (!(Test-Path -LiteralPath (Join-Path $bundle "voice\clips\$key.wav"))) { throw "缺少内置语音 $($rule.Message)" }
 }
 $zip = Join-Path $Destination 'AoE4-HUD-win-x64.zip'
 Compress-Archive -Path "$bundle\*" -DestinationPath $zip -Force
@@ -38,7 +46,7 @@ if ($MakeNsis) {
         'RMDir "$INSTDIR\' + $folder.FullName.Substring($bundle.Length + 1) + '"'
     }
     Set-Content -LiteralPath $manifest -Value $entries -Encoding utf8BOM
-    & $MakeNsis /V2 "/DBUNDLE=$bundle" "/DDEST=$Destination" (Join-Path $PSScriptRoot 'setup.nsi')
+    & $MakeNsis /V2 /INPUTCHARSET UTF8 "/DBUNDLE=$bundle" "/DDEST=$Destination" (Join-Path $PSScriptRoot 'setup.nsi')
     if ($LASTEXITCODE) { throw '安装器生成失败' }
     Write-Output (Join-Path $Destination 'AoE4-HUD-Setup.exe')
 }

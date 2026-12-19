@@ -19,6 +19,19 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // 开发时显式生成默认语速的内置短句，发布版无需提前初始化模型。
+        if (args.FirstOrDefault(a => a.StartsWith("--bake=")) is string bake)
+        {
+            var path = Directory.CreateDirectory(bake[7..]).FullName;
+            using var melo = new MeloVoice(Path.Combine(AppContext.BaseDirectory, "voice"));
+            foreach (var rule in Workspace.Create().Profiles[0].Rules)
+            {
+                var bytes = melo.Generate(rule.Message, 0);
+                File.WriteAllBytes(Path.Combine(path, MeloVoice.ClipName(rule.Message)), bytes);
+                Console.WriteLine($"{rule.Message}   {bytes.Length}");
+            }
+            return;
+        }
         using (var screen = ScreenReader.Capture())
             Check($"{screen.Width}×{screen.Height}" == ScreenReader.Signature, "主屏采集 " + ScreenReader.Signature);
         var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "aoe4-hud", "aoe4-hud.json");
@@ -208,6 +221,56 @@ internal static class Program
         Check(!freshHud.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(fresh), "未打开控制台时也能直接退出");
     }
 
+    // 在 WPF 消息循环中等待静音播放，覆盖真实推理、队列取消和资源缺失回退。
+    private static void VerifySpeech(string temp)
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "voice");
+        var workspace = Workspace.Create();
+        Check(workspace.Profiles[0].Rules.All(rule =>
+            File.Exists(Path.Combine(folder, "clips", MeloVoice.ClipName(rule.Message)))), "预设全部具备离线音频");
+        using var melo = new MeloVoice(folder);
+        var normal = melo.Wave("请注意人口", 0, 100, default);
+        var muted = melo.Wave("请注意人口", 0, 0, default);
+        Check(normal.Skip(44).Any(b => b != 0) && muted.Skip(44).All(b => b == 0), "音量不影响缓存原声");
+        var custom = melo.Wave("请注意黄金库存", 2, 80, default);
+        Check(custom.Length > 4400 && custom.Skip(44).Any(b => b != 0), "MeloTTS 合成自定义中文语音");
+        var reports = new List<string>();
+        var speaker = new SpeechQueue(melo);
+        var prefs = new Preferences { Volume = 0 };
+        var windows = prefs with { UseMelo = false };
+        WaitForSpeech(speaker.Say(windows, "请注意人口", reports.Add));
+        Check(speaker.Names().Length > 0 && reports.Count == 0, "本机静音语音队列");
+        WaitForSpeech(speaker.Say(prefs, "请注意人口", reports.Add));
+        Check(reports.Count == 0, "离线自然语音静音播放");
+        _ = speaker.Say(prefs, "请注意人口", reports.Add);
+        var pending = speaker.Say(prefs, "人口已满", reports.Add);
+        speaker.Stop();
+        WaitForSpeech(pending);
+        Check(reports.Count == 0, "取消旧语音队列");
+        using var missing = new MeloVoice(temp);
+        var fallback = new SpeechQueue(missing);
+        WaitForSpeech(fallback.Say(prefs, "人口已满", reports.Add));
+        Check(reports.Count == 1 && reports[0].Contains("Windows"), "缺少模型时切换为本机语音");
+        fallback.Stop();
+        workspace.Settings = windows;
+        var store = new WorkspaceStore(Path.Combine(temp, "voice.json"));
+        store.Save(workspace);
+        Check(!store.Load().Settings.UseMelo, "保存 Windows 语音选择");
+    }
+
+    // 处理调度器中的异步操作，超时让测试失败。
+    private static void WaitForSpeech(Task playback)
+    {
+        var deadline = Environment.TickCount64 + 10000;
+        while (!playback.IsCompleted && Environment.TickCount64 < deadline)
+        {
+            Dispatcher.CurrentDispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+            Thread.Sleep(10);
+        }
+        if (!playback.IsCompleted) throw new TimeoutException("语音播放超时");
+        playback.GetAwaiter().GetResult();
+    }
+
     // 独立工作区测试，不保存玩家信息。
     private static void Desktop(string[] args)
     {
@@ -228,16 +291,16 @@ internal static class Program
         var editor = new Editor(window, "编辑", "提醒内容", "检查", []);
         VerifyForms(wizard, editor, model);
         var options = new Options(model.Settings, _ => { });
-        var speaker = new SpeechQueue();
-        Check(speaker.Names().Length > 0 && speaker.Say(new() { Volume = 0 }, "人口已满") == null, "本机静音语音队列");
-        speaker.Stop();
+        VerifySpeech(temp.FullName);
         var hud = new Hud(_ => { });
         hud.Layout(model.Settings);
         hud.SetLocked(true, "Alt+W");
         var handle = new WindowInteropHelper(hud).Handle;
+        Check(!hud.Actions.IsHitTestVisible && hud.Actions.Children.OfType<Button>().All(b =>
+            b.Background is System.Windows.Media.SolidColorBrush { Color.A: 0 }), "锁定时六个图标全部无底色，禁止悬停高亮");
         Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0x8000020, "鼠标穿透与不激活");
         hud.SetLocked(false, "Alt+W");
-        Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0, "解除穿透");
+        Check(hud.Actions.IsHitTestVisible && (Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0, "解除穿透");
         hud.FoldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         // 非整数 DPI 会对窗口取整，允许一个物理像素以内的高度偏差。
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(hud).DpiScaleY;
@@ -285,6 +348,10 @@ internal static class Program
             Render(rules, dir, "rules", 880, 575);
             options.Pages.SelectedIndex = 1;
             Render(options, dir, "layout", 540, 575);
+            var speech = new Options(model.Settings, _ => { });
+            speech.Pages.SelectedIndex = 2;
+            speech.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+            Render(speech, dir, "speech", 540, 575);
         }
         app.Shutdown();
         temp.Delete(true);
@@ -323,6 +390,15 @@ internal static class Program
         var settings = new Options(prefs, v => width = v.Width) { Opacity = 0 };
         settings.Loaded += (_, _) =>
         {
+            settings.Pages.SelectedIndex = 2;
+            Check(settings.Engine.SelectedIndex == 0 && settings.VoicePanel.Visibility == Visibility.Collapsed, "默认使用 MeloTTS");
+            settings.Engine.SelectedIndex = 1;
+            settings.UpdateLayout();
+            settings.HudRate.Value = 3;
+            settings.HudVolume.Value = 65;
+            Check(settings.RateLabel.Text == "3" && settings.VolumeLabel.Text == "65%" &&
+                settings.Draft.Rate == 3 && settings.Draft.Volume == 65, "语音滑块与读数同步");
+            Check(!settings.Draft.UseMelo && settings.VoicePanel.IsVisible, "切换到 Windows 后可选择本机语音");
             settings.Ids.SelectedIndex = 0;
             settings.Pages.SelectedIndex = 1;
             settings.UpdateLayout();
@@ -346,7 +422,7 @@ internal static class Program
             }, DispatcherPriority.ApplicationIdle);
         };
         Check(settings.ShowDialog() == true && width == 50 && settings.Draft.Width == 50 &&
-            settings.Draft.PlayerId == "345" && prefs.Width == 38 && prefs.PlayerId == "12", "设置预览与保存前副本隔离");
+            !settings.Draft.UseMelo && prefs.UseMelo && settings.Draft.PlayerId == "345" && prefs.Width == 38 && prefs.PlayerId == "12", "设置预览与保存前副本隔离");
     }
 
     // 用实际 WPF 控件树生成预览，模拟不同大小的客户区。

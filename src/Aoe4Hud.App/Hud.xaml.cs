@@ -43,6 +43,7 @@ public partial class Hud : Window
         int style = GetWindowLongW(hwnd, -20);
         SetWindowLongW(hwnd, -20, locked ? style | flags : style & ~flags);
         LockState.Text = shortcut == null ? "热键被占用，请从托盘解锁" : $"{shortcut}切换锁定";
+        Actions.IsHitTestVisible = !locked;
         LockButton.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
         Panel.Background = locked ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(247, 15, 32, 48));
         Panel.BorderBrush = locked ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(72, 81, 128, 143));

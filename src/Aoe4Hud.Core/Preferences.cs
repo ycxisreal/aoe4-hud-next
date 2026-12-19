@@ -15,6 +15,7 @@ public sealed record Preferences
     public bool Speech { get; set; } = true;
     public int Rate { get; set; }
     public int Volume { get; set; } = 100;
+    public bool UseMelo { get; set; } = true;
     public string Voice { get; set; } = "";
     public int Width { get; set; } = 38;
     public int Height { get; set; } = 15;

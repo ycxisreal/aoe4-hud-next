@@ -9,14 +9,17 @@
             <Setter Property="Height" Value="28"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="3,0"/>
-            <Setter Property="Background" Value="#193047"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#D1DFEB"/>
             <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#335970"/>
+                    <Setter Property="Background" Value="#24FFFFFF"/>
                     <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#40FFFFFF"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -68,8 +71,8 @@
                         <Path Style="{StaticResource Icon}" Data="M16 8 A6.3 6.3 0 1 0 16 12 M16 3.5 V8 H11.5"/>
                     </Button>
                     <Button Style="{StaticResource HudButton}" ToolTip="开始识别" Tag="run" Click="ActionClick"
-                            Background="#63DAC0" x:Name="Run">
-                        <Path x:Name="RunIcon" Width="18" Height="18" Fill="#113A3A" Data="M5 2.5 L15.5 9 L5 15.5 Z"/>
+                            Foreground="#63DAC0" x:Name="Run">
+                        <Path x:Name="RunIcon" Width="18" Height="18" Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" Data="M5 2.5 L15.5 9 L5 15.5 Z"/>
                     </Button>
                     <Button Style="{StaticResource HudButton}" ToolTip="锁定悬浮窗" Tag="lock" Click="ActionClick" x:Name="LockButton">
                         <Path Style="{StaticResource Icon}" Data="M4 9 H16 V17 H4 Z M6.5 9 V6 A3.5 3.5 0 0 1 13.5 6 V9 M10 12 V14"/>
