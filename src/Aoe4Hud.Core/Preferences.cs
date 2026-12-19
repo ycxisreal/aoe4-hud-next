@@ -17,11 +17,11 @@ public sealed record Preferences
     public int Volume { get; set; } = 100;
     public string Voice { get; set; } = "";
     public int Width { get; set; } = 38;
-    public int Height { get; set; } = 18;
+    public int Height { get; set; } = 15;
     public int Left { get; set; } = 5;
     public int Top { get; set; }
     public int Opacity { get; set; } = 90;
-    public bool Locked { get; set; } = true;
+    public bool Locked { get; set; }
     public string OcrFolder { get; set; } = "";
 
     // 限制地址拼接使用的标识，校验窗口范围和语音参数。

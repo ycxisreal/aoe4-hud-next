@@ -6,6 +6,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <Product>AoE4 HUD</Product>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <ApplicationIcon>Hud.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

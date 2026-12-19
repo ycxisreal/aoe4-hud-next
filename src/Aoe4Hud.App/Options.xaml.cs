@@ -34,10 +34,12 @@ public partial class Options : Window
     // 恢复默认窗口比例，保留玩家与语音输入。
     private void Reset(object sender, RoutedEventArgs e)
     {
-        Draft.Width = 38; Draft.Height = 18; Draft.Left = 5; Draft.Top = 0; Draft.Opacity = 90;
-        DataContext = null;
-        DataContext = Draft;
-        preview(Draft);
+        var defaults = new Preferences();
+        HudWidth.Value = defaults.Width;
+        HudHeight.Value = defaults.Height;
+        HudLeft.Value = defaults.Left;
+        HudTop.Value = defaults.Top;
+        HudOpacity.Value = defaults.Opacity;
     }
 
     // 从历史移除当前选项。

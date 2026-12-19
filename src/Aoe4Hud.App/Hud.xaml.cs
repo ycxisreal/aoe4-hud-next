@@ -9,6 +9,8 @@ namespace Aoe4Hud.App;
 
 public partial class Hud : Window
 {
+    private static readonly Geometry PlayShape = Geometry.Parse("M5 2.5 L15.5 9 L5 15.5 Z");
+    private static readonly Geometry StopShape = Geometry.Parse("M4 4 H14 V14 H4 Z");
     private readonly Action<string> action;
     private bool folded;
     private Preferences settings = new();
@@ -34,13 +36,13 @@ public partial class Hud : Window
     }
 
     // 透明分层窗口添加穿透与禁止激活标志，解锁时仅移除这两个标志。
-    internal void SetLocked(bool locked, string shortcut)
+    internal void SetLocked(bool locked, string? shortcut)
     {
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         const int flags = 0x20 | 0x08000000;
         int style = GetWindowLongW(hwnd, -20);
         SetWindowLongW(hwnd, -20, locked ? style | flags : style & ~flags);
-        LockState.Text = (locked ? "已锁定   " : "可编辑   ") + shortcut;
+        LockState.Text = shortcut == null ? "热键被占用，请从托盘解锁" : $"{shortcut}切换锁定";
         LockButton.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
         Panel.Background = locked ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(247, 15, 32, 48));
         Panel.BorderBrush = locked ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(72, 81, 128, 143));
@@ -62,19 +64,21 @@ public partial class Hud : Window
         RightTeam.ItemsSource = match.Opponents;
     }
 
-    // 提醒优先占用状态行。
-    internal void Report(bool active, string status, string? alert)
+    // 工具栏仅用图标表示启停，行内保留快捷键和正在生效的提醒。
+    internal void Report(bool active, string? alert)
     {
-        Run.Content = active ? "停止识别" : "开始识别";
-        Line.Text = alert ?? status;
-        Line.Foreground = new SolidColorBrush(alert == null ? Color.FromRgb(184,206,221) : Color.FromRgb(255,213,118));
+        Run.ToolTip = active ? "停止识别" : "开始识别";
+        RunIcon.Data = active ? StopShape : PlayShape;
+        Alert.Text = alert ?? "";
+        Alert.Visibility = string.IsNullOrEmpty(alert) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // 收起后仍保留全部操作按钮。
     private void Fold(object sender, RoutedEventArgs e)
     {
         folded = !folded;
-        FoldButton.Content = folded ? "展开" : "收起";
+        FoldButton.ToolTip = folded ? "展开" : "收起";
+        FoldIcon.RenderTransform = folded ? new RotateTransform(180, 10, 10) : Transform.Identity;
         Body.Visibility = Footer.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
         Layout(settings);
     }

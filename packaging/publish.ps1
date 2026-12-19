@@ -11,7 +11,13 @@ New-Item -Path $bundle -ItemType Directory -Force | Out-Null
 # 使用独立输出目录，避免将上次构建的残留文件带入发布包。
 dotnet publish (Join-Path $project 'src\Aoe4Hud.App') -c Release -r win-x64 --self-contained true -o $bundle -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None --nologo
 if ($LASTEXITCODE) { throw '发布失败' }
-Copy-Item -LiteralPath (Join-Path $project 'README.md'),(Join-Path $project 'docs') -Destination $bundle -Recurse
+# 开发文档只保存在本地，干净检出的仓库也应能打包。
+foreach ($item in 'README.md','docs') {
+    $path = Join-Path $project $item
+    if (Test-Path -LiteralPath $path) {
+        Copy-Item -LiteralPath $path -Destination $bundle -Recurse
+    }
+}
 $runtime = Split-Path -Parent (Get-Command dotnet.exe).Source
 Copy-Item -LiteralPath (Join-Path $runtime 'LICENSE.txt') -Destination (Join-Path $bundle 'notices\dotnet-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $runtime 'ThirdPartyNotices.txt') -Destination (Join-Path $bundle 'notices\dotnet-ThirdPartyNotices.txt')

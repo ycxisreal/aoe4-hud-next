@@ -5,11 +5,29 @@
     ShowActivated="False" Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False">
     <Window.Resources>
         <Style x:Key="HudButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Margin" Value="4,0,0,0"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Background" Value="#FF264252"/>
-            <Setter Property="Foreground" Value="#E3EDF2"/>
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="Background" Value="#193047"/>
+            <Setter Property="Foreground" Value="#D1DFEB"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#335970"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Icon" TargetType="Path">
+            <Setter Property="Stroke" Value="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="StrokeThickness" Value="1.55"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
         </Style>
         <DataTemplate x:Key="Solo">
             <StackPanel Width="274">
@@ -41,22 +59,34 @@
     </Window.Resources>
     <Border x:Name="Panel" VerticalAlignment="Top" CornerRadius="10" Background="#F3112233" Padding="10,7" BorderThickness="1" BorderBrush="#4851808F" TextElement.Foreground="White">
         <DockPanel>
-            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" HorizontalAlignment="Stretch" MaxHeight="30">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="LockState" Foreground="#86DFCA" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <Button Style="{StaticResource HudButton}" Content="收起" Click="Fold" x:Name="FoldButton"/>
-                    <Button Style="{StaticResource HudButton}" Content="刷新" Tag="match" Click="ActionClick"/>
-                    <Button Style="{StaticResource HudButton}" Content="标定" Tag="wizard" Click="ActionClick"/>
-                    <Button Style="{StaticResource HudButton}" Content="设置" Tag="options" Click="ActionClick"/>
-                    <Button Style="{StaticResource HudButton}" Content="控制台" Tag="main" Click="ActionClick"/>
-                    <Button Style="{StaticResource HudButton}" Content="锁定" Tag="lock" Click="ActionClick" x:Name="LockButton"/>
-                    <Button Style="{StaticResource HudButton}" Content="开始识别" Tag="run" Click="ActionClick" Background="#00766B" x:Name="Run"/>
-                    <Button Style="{StaticResource HudButton}" Content="?" Tag="help" ToolTip="使用帮助" Click="ActionClick"/>
-                    <Button Style="{StaticResource HudButton}" Content="关闭" Tag="close" Click="ActionClick" Foreground="#FFBDAC"/>
+            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" MaxHeight="28">
+                <StackPanel Orientation="Horizontal" x:Name="Actions">
+                    <Button Style="{StaticResource HudButton}" ToolTip="收起" Click="Fold" x:Name="FoldButton">
+                        <Path x:Name="FoldIcon" Style="{StaticResource Icon}" Data="M4 5 H16 M5 14 L10 9 L15 14"/>
+                    </Button>
+                    <Button Style="{StaticResource HudButton}" ToolTip="刷新对局" Tag="match" Click="ActionClick">
+                        <Path Style="{StaticResource Icon}" Data="M16 8 A6.3 6.3 0 1 0 16 12 M16 3.5 V8 H11.5"/>
+                    </Button>
+                    <Button Style="{StaticResource HudButton}" ToolTip="开始识别" Tag="run" Click="ActionClick"
+                            Background="#63DAC0" x:Name="Run">
+                        <Path x:Name="RunIcon" Width="18" Height="18" Fill="#113A3A" Data="M5 2.5 L15.5 9 L5 15.5 Z"/>
+                    </Button>
+                    <Button Style="{StaticResource HudButton}" ToolTip="锁定悬浮窗" Tag="lock" Click="ActionClick" x:Name="LockButton">
+                        <Path Style="{StaticResource Icon}" Data="M4 9 H16 V17 H4 Z M6.5 9 V6 A3.5 3.5 0 0 1 13.5 6 V9 M10 12 V14"/>
+                    </Button>
+                    <Button Style="{StaticResource HudButton}" ToolTip="设置 · 打开控制台" Tag="options" Click="ActionClick" x:Name="SettingsButton">
+                        <Path Style="{StaticResource Icon}" Data="M8.5 2 H11.5 L12 4 L14 5 L16 4.5 L17.5 7 L16 8.5 V11.5 L17.5 13 L16 15.5 L14 15 L12 16 L11.5 18 H8.5 L8 16 L6 15 L4 15.5 L2.5 13 L4 11.5 V8.5 L2.5 7 L4 4.5 L6 5 L8 4 Z M7.3 10 A2.7 2.7 0 1 0 12.7 10 A2.7 2.7 0 1 0 7.3 10"/>
+                    </Button>
+                    <Button Style="{StaticResource HudButton}" ToolTip="退出 AoE4 HUD" Tag="close" Click="ActionClick" Foreground="#F0AC9C" x:Name="ExitButton">
+                        <Path Style="{StaticResource Icon}" Data="M5 5 L15 15 M15 5 L5 15"/>
+                    </Button>
                 </StackPanel>
             </Viewbox>
-            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" x:Name="Footer" Margin="0,4,0,6" MaxHeight="22">
-                <TextBlock x:Name="Line" FontSize="12" Foreground="#BCCEDF"/>
+            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" x:Name="Footer" Margin="0,3,0,5" MaxHeight="18">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="Alert" FontSize="12" Foreground="#FFD576" MaxWidth="420" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="LockState" Foreground="#96D8CA" FontSize="12"/>
+                </StackPanel>
             </Viewbox>
             <Grid x:Name="Body">
                 <TextBlock x:Name="Notice" TextAlignment="Center" TextWrapping="Wrap" Foreground="#D8E2EC" FontSize="13" VerticalAlignment="Center"/>

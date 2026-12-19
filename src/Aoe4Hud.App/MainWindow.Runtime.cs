@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using Aoe4Hud.Core;
+using Forms = System.Windows.Forms;
 using Frame = Aoe4Hud.Core.Frame;
 
 namespace Aoe4Hud.App;
@@ -18,7 +19,9 @@ public partial class MainWindow
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private CancellationTokenSource? running, fetching;
     private Hud? hud;
-    private string shortcut = "控制台";
+    private string? shortcut;
+    private Forms.NotifyIcon? tray;
+    private bool exiting;
     private Match? match;
     private string? lastAlert;
     private long alertUntil, lastTimeSeen;
@@ -27,23 +30,68 @@ public partial class MainWindow
     private nint window;
     private const int KeyId = 308;
 
+    // 启动只建立控制台句柄来接收热键，界面直接进入未锁定的 HUD。
+    internal void StartDesktop()
+    {
+        workspace.Settings.Locked = false;
+        if (workspace.Settings.PlayerId.Length == 0)
+            MatchStatus.Text = "点击齿轮打开控制台，可在设置中填写玩家 ID 查询对局。";
+        new WindowInteropHelper(this).EnsureHandle();
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("打开控制台", null, (_, _) => Restore());
+        menu.Items.Add("显示并解锁 HUD", null, (_, _) =>
+        {
+            if (!CanInteract()) return;
+            workspace.Settings.Locked = false;
+            ShowHud();
+        });
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出 AoE4 HUD", null, (_, _) => ExitDesktop());
+        tray = new Forms.NotifyIcon
+        {
+            Text = "AoE4 HUD · 双击打开控制台",
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        tray.MouseDoubleClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
+        ShowHud();
+    }
+
+    // 原生托盘菜单不会随 WPF 模态窗口自动禁用，防止对话框打开时重复进入。
+    private bool CanInteract() => !calibrating && !configuring && !exiting && IsEnabled &&
+        !OwnedWindows.Cast<Window>().Any(child => child.IsVisible);
+
+    // 明确退出时才执行未保存检查，用户取消后继续运行。
+    internal void ExitDesktop()
+    {
+        if (!CanInteract()) return;
+        if (dirty) Restore();
+        exiting = true;
+        Close();
+    }
+
     // 主窗口持有全局热键。抢占失败时提供备用组合及控制台入口。
     private void RegisterKeys(object? sender, EventArgs e)
     {
         window = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(window).AddHook(HandleMessage);
-        if (RegisterHotKey(window, KeyId, 0x4001, 0x57)) shortcut = "Alt + W";
-        else if (RegisterHotKey(window, KeyId, 0x4005, 0x57)) shortcut = "Alt + Shift + W";
+        if (RegisterHotKey(window, KeyId, 0x4001, 0x57)) shortcut = "Alt+W";
+        else if (RegisterHotKey(window, KeyId, 0x4005, 0x57)) shortcut = "Alt+Shift+W";
         else Status.Text = "热键被占用，请从控制台切换悬浮窗锁定。";
     }
 
     // 标定中不接收穿透切换，防止悬浮窗遮住框选区域。
     private nint HandleMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        if (msg == 0x312 && wParam == KeyId && !calibrating && !configuring && IsEnabled)
+        if (msg == 0x312 && wParam == KeyId && CanInteract())
         {
-            if (hud?.IsVisible != true) ShowHud();
-            ToggleLock();
+            if (hud?.IsVisible != true)
+            {
+                workspace.Settings.Locked = false;
+                ShowHud();
+            }
+            else ToggleLock();
             handled = true;
         }
         return 0;
@@ -55,6 +103,12 @@ public partial class MainWindow
         if (hud == null)
         {
             hud = new Hud(HudAction);
+            hud.Closing += (_, e) =>
+            {
+                if (exiting || Dispatcher.HasShutdownStarted) return;
+                e.Cancel = true;
+                Dispatcher.InvokeAsync(ExitDesktop);
+            };
             hud.Closed += (_, _) => { hud = null; HudButton.Content = "显示悬浮窗"; };
         }
         hud.Layout(workspace.Settings);
@@ -92,38 +146,38 @@ public partial class MainWindow
     {
         workspace.Settings.Locked = !workspace.Settings.Locked;
         hud?.SetLocked(workspace.Settings.Locked, shortcut);
-        if (!dirty) Save();
     }
 
     // 悬浮窗与控制台调用同一组操作。
     private void HudAction(string command)
     {
-        if (calibrating || configuring) return;
+        if (!CanInteract()) return;
         switch (command)
         {
-            case "main": Restore(); break;
             case "run": ToggleRun(this, new()); break;
-            case "wizard": WizardClick(this, new()); break;
             case "match": RefreshMatch(false); break;
             case "lock": ToggleLock(); break;
-            case "options": OptionsClick(this, new()); break;
-            case "close": Restore(); Close(); break;
-            case "help":
-                var answer = MessageBox.Show(hud!, $"用 {shortcut} 切换锁定。锁定时鼠标直接操作游戏。\n\n标定  ·  依次框选游戏数字\n刷新  ·  查询最近对局\n设置  ·  玩家、识别、语音与窗口\n控制台  ·  管理方案与提醒\n\n打开作者的 GitHub 主页？",
-                    "使用帮助", MessageBoxButton.YesNo);
-                if (answer == MessageBoxResult.Yes)
-                {
-                    try { Process.Start(new ProcessStartInfo("https://github.com/ycxisreal") { UseShellExecute = true }); }
-                    catch (Win32Exception ex) { Info(ex.Message); }
-                }
-                break;
+            case "options": Restore(); break;
+            case "close": ExitDesktop(); break;
         }
+    }
+
+    // 将操作说明与作者链接集中到控制台，避免占用对局窗口。
+    private void HelpClick(object sender, RoutedEventArgs e)
+    {
+        var keys = shortcut == null ? "热键被占用时可用托盘菜单解锁" : $"按 {shortcut} 切换锁定";
+        var answer = MessageBox.Show(this,
+            $"{keys}。锁定后鼠标穿透 HUD。\n\n在控制台标定数字、编辑提醒，并在设置中调整布局。\n关闭控制台后识别仍会继续。点击 HUD 齿轮或双击托盘图标可重新打开。\n要退出程序，请点击 HUD 的 × 或使用托盘菜单。\n\n打开作者的 GitHub 主页？",
+            "使用帮助", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        try { Process.Start(new ProcessStartInfo("https://github.com/ycxisreal") { UseShellExecute = true }); }
+        catch (Win32Exception ex) { Info(ex.Message); }
     }
 
     // 第二次启动或从悬浮窗返回控制台。
     internal void Restore()
     {
-        if (calibrating) return;
+        if (!CanInteract()) return;
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -277,7 +331,7 @@ public partial class MainWindow
         if (Current.Variables.All(v => v.Area == null))
         {
             Status.Text = "请先框选区域，或用「新建」导入旧版标定。";
-            hud?.Report(false, Status.Text, null);
+            Restore();
             return false;
         }
         running = new();
@@ -319,7 +373,7 @@ public partial class MainWindow
             if (token.IsCancellationRequested) return;
             Stop();
             Status.Text = "识别停止 · " + ex.Message;
-            hud?.Report(false, Status.Text, null);
+            Restore();
             Info(Status.Text);
         }
     }
@@ -376,7 +430,7 @@ public partial class MainWindow
     private void Report()
     {
         RunButton.Content = running == null ? "▶   开始识别" : "■   停止识别";
-        hud?.Report(running != null, $"{Current.Name}    ·    {LiveStatus.Text}",
+        hud?.Report(running != null,
             Environment.TickCount64 < alertUntil ? lastAlert : null);
     }
 
@@ -426,6 +480,15 @@ public partial class MainWindow
     // 窗口关闭后释放系统热键及所有后台任务。
     private void Release(object? sender, EventArgs e)
     {
+        exiting = true;
+        if (tray != null)
+        {
+            tray.Visible = false;
+            tray.ContextMenuStrip?.Dispose();
+            tray.Icon?.Dispose();
+            tray.Dispose();
+            tray = null;
+        }
         Stop();
         UnregisterHotKey(window, KeyId);
         http.Dispose();

@@ -41,30 +41,30 @@
                         <TextBlock Text="窗口占主屏工作区的比例" FontWeight="Bold" Margin="0,0,0,14"/>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="宽度" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Width, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <TextBlock x:Name="WidthLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudWidth, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
                         <Slider x:Name="HudWidth" Minimum="20" Maximum="80" IsSnapToTickEnabled="True" Value="{Binding Width, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
                     </DockPanel>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="高度" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Height, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="10" Maximum="50" IsSnapToTickEnabled="True" Value="{Binding Height, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="HeightLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudHeight, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudHeight" Minimum="10" Maximum="50" IsSnapToTickEnabled="True" Value="{Binding Height, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
                     </DockPanel>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="左侧" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Left, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="0" Maximum="80" IsSnapToTickEnabled="True" Value="{Binding Left, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="LeftLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudLeft, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudLeft" Minimum="0" Maximum="80" IsSnapToTickEnabled="True" Value="{Binding Left, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
                     </DockPanel>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="顶部" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Top, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="0" Maximum="90" IsSnapToTickEnabled="True" Value="{Binding Top, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="TopLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudTop, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudTop" Minimum="0" Maximum="90" IsSnapToTickEnabled="True" Value="{Binding Top, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
                     </DockPanel>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="不透明度" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Opacity, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="20" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Opacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="OpacityLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudOpacity, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudOpacity" Minimum="20" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Opacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
                     </DockPanel>
-                        <Button Content="恢复默认布局" Click="Reset" HorizontalAlignment="Left" Margin="0,18,0,12"/>
+                        <Button x:Name="ResetButton" Content="恢复默认布局" Click="Reset" HorizontalAlignment="Left" Margin="0,18,0,12"/>
                         <TextBlock TextWrapping="Wrap" Foreground="#687B89" Text="拖动滑块即可预览，取消将恢复原布局。请避开计时器与资源栏。"/>
                     </StackPanel>
                 </ScrollViewer>
@@ -76,13 +76,13 @@
                         <ComboBox Style="{StaticResource Picker}" x:Name="Voices" Margin="0,0,0,16"/>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="语速" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Rate, StringFormat='{}{0}'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="-10" Maximum="10" IsSnapToTickEnabled="True" Value="{Binding Rate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="RateLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudRate, Path=Value, StringFormat='{}{0:0}'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudRate" Minimum="-10" Maximum="10" IsSnapToTickEnabled="True" Value="{Binding Rate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
                     <DockPanel Margin="0,6">
                         <TextBlock Text="音量" Width="75" Style="{StaticResource Caption}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Volume, StringFormat='{}{0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
-                        <Slider Minimum="0" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ValueChanged="PreviewLayout"/>
+                        <TextBlock x:Name="VolumeLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudVolume, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        <Slider x:Name="HudVolume" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
                         <Button Content="试听提醒" HorizontalAlignment="Left" Click="Listen" Margin="0,18"/>
                         <TextBlock Text="使用 Windows 本机语音，默认优先选择中文。" Style="{StaticResource Caption}"/>

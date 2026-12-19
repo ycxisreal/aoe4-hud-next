@@ -146,13 +146,76 @@ internal static class Program
         Check(w.LiveStatus.Text == "识别已停止", "停止识别");
     }
 
-    // 独立工作区测试，不展示控制台或保存玩家信息。
+    // 只向测试控制台发送已注册的热键消息，避免对其他应用发送键盘输入。
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SendMessageW(nint hwnd, int msg, nint wParam, nint lParam);
+
+    // 验证首次启动、齿轮、关闭到托盘、隐藏期间的提醒和退出清理。
+    private static void VerifyDesktopLifecycle(string temp)
+    {
+        var model = Workspace.Create();
+        model.Settings.Locked = true;
+        model.Settings.Speech = false;
+        var p = model.Profiles[0];
+        p.Variables[0] = p.Variables[0] with { Area = new Region(0, 0, 0.17, 1/3d) };
+        p.Rules.Clear();
+        p.Rules.Add(new Rule(p.Variables[0].Id, "==", 1250, "托盘识别", true));
+        var console = new MainWindow(new WorkspaceStore(Path.Combine(temp, "session.json")), model, () => new ImageSource())
+            { Opacity = 0, ShowActivated = false, ShowInTaskbar = false };
+        console.StartDesktop();
+        var overlay = Application.Current.Windows.OfType<Hud>().Single();
+        var hwnd = new WindowInteropHelper(overlay).Handle;
+        Check(!console.IsVisible && overlay.IsVisible && !model.Settings.Locked &&
+            (Hud.GetWindowLongW(hwnd, -20) & 0x8000020) == 0, "启动只显示未锁定 HUD，忽略旧锁定状态");
+        Check(model.Settings.Height == 15 && Math.Abs(overlay.Height - SystemParameters.WorkArea.Height * 0.15) < 1,
+            "默认悬浮窗高度为 15%");
+        Check(overlay.Actions.Children.Count == 6 && overlay.Actions.Children.OfType<Button>().All(b => b.Content is System.Windows.Shapes.Path &&
+            !string.IsNullOrWhiteSpace(b.ToolTip as string)), "六个图标按钮及操作提示");
+        overlay.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(console.IsVisible, "齿轮打开控制台");
+        console.ProfileList.SelectedIndex = 1;
+        console.Close();
+        overlay.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(console.ProfileList.SelectedIndex == 1 && console.Status.Text.Contains("未保存"), "关闭到托盘保留未保存的方案选择");
+        console.ProfileList.SelectedIndex = 0;
+        console.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        console.Close();
+        Check(!console.IsVisible && overlay.IsVisible, "关闭控制台保留 HUD");
+        var host = new WindowInteropHelper(console).Handle;
+        SendMessageW(host, 0x312, 308, 0);
+        Check(model.Settings.Locked, "控制台隐藏期间响应锁定消息");
+        SendMessageW(host, 0x312, 308, 0);
+        Check(!model.Settings.Locked, "控制台隐藏期间解锁");
+        overlay.Run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var deadline = Environment.TickCount64 + 6000;
+        while (console.Events.Items.Count == 0 && Environment.TickCount64 < deadline)
+        {
+            console.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+            Thread.Sleep(20);
+        }
+        Check(!console.IsVisible && overlay.Alert.Text == "托盘识别" && overlay.LockState.Text.Contains("锁"),
+            "控制台隐藏时识别与提醒正常，快捷键始终保留");
+        overlay.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(console.IsVisible && console.Events.Items.Count == 1, "再次打开控制台保留同一会话");
+        console.Close();
+        overlay.ExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!overlay.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(console),
+            "HUD 退出命令结束控制台与悬浮窗");
+        var fresh = new MainWindow(new WorkspaceStore(Path.Combine(temp, "fresh.json")), Workspace.Create());
+        fresh.StartDesktop();
+        var freshHud = Application.Current.Windows.OfType<Hud>().Single();
+        freshHud.ExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!freshHud.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(fresh), "未打开控制台时也能直接退出");
+    }
+
+    // 独立工作区测试，不保存玩家信息。
     private static void Desktop(string[] args)
     {
-        var app = new Application();
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = new ResourceDictionary { Source = new Uri("/Aoe4Hud.App;component/Theme.xaml", UriKind.Relative) };
         var model = Workspace.Create();
         var temp = Directory.CreateTempSubdirectory();
+        VerifyDesktopLifecycle(temp.FullName);
         var window = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "test.json")), model);
         new WindowInteropHelper(window).EnsureHandle();
         Replay(temp.FullName);
@@ -170,10 +233,10 @@ internal static class Program
         speaker.Stop();
         var hud = new Hud(_ => { });
         hud.Layout(model.Settings);
-        hud.SetLocked(true, "Alt + W");
+        hud.SetLocked(true, "Alt+W");
         var handle = new WindowInteropHelper(hud).Handle;
         Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0x8000020, "鼠标穿透与不激活");
-        hud.SetLocked(false, "Alt + W");
+        hud.SetLocked(false, "Alt+W");
         Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0, "解除穿透");
         hud.FoldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         // 非整数 DPI 会对窗口取整，允许一个物理像素以内的高度偏差。
@@ -181,7 +244,9 @@ internal static class Program
         Check(hud.Body.Visibility == Visibility.Collapsed && Math.Abs(hud.Height-46)*dpi <= 1, "悬浮窗收起");
         hud.FoldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(hud.Body.Visibility == Visibility.Visible && hud.Height > 46, "悬浮窗展开");
-        hud.Report(true, "标准布局    ·    09:42    ·    有效 12/12", null);
+        hud.Report(true, null);
+        Check(hud.LockState.Text == "Alt+W切换锁定" && hud.Alert.Visibility == Visibility.Collapsed &&
+            hud.Footer.Visibility == Visibility.Visible, "快捷键单独显示在工具栏上方");
         if (args.Contains("--fixtures"))
         {
             foreach (var file in Directory.GetFiles("../../FrontEnd/aoe4-hud/doc/接口数据", "*.json"))
@@ -207,18 +272,19 @@ internal static class Program
             var left = new Player("1", "青山之外", true, 1345, 1430, 1568, 1248, 812, 710, 53.35);
             var right = new Player("2", "The Last Archer", false, 1426, 1491, 1620, 982, 1267, 890, 58.7);
             hud.ShowTeams(new Match("RM_1V1", true, [left], [right]), "对局进行中");
-            Render(hud, dir, "solo", 778, 198);
+            Render(hud, dir, "solo", 778, 165);
             var team = new Hud(_ => { });
             team.Layout(new Preferences());
-            team.SetLocked(true, "Alt + W");
-            team.Report(true, "标准布局    ·    09:42    ·    有效 12/12", "请注意人口");
+            team.SetLocked(true, "Alt+W");
+            team.Report(true, "请注意人口");
             team.ShowTeams(new Match("RM_4V4", true, [left,right,left,right], [right,right,right,right]), "对局进行中");
-            Render(team, dir, "team", 730, 183);
+            Render(team, dir, "team", 730, 154);
             Render(window, dir, "main", 1070, 768);
             var rules = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "extra.json")), model);
             rules.Pages.SelectedIndex = 1;
             Render(rules, dir, "rules", 880, 575);
-            Render(options, dir, "options", 540, 575);
+            options.Pages.SelectedIndex = 1;
+            Render(options, dir, "layout", 540, 575);
         }
         app.Shutdown();
         temp.Delete(true);
@@ -260,6 +326,18 @@ internal static class Program
             settings.Ids.SelectedIndex = 0;
             settings.Pages.SelectedIndex = 1;
             settings.UpdateLayout();
+            settings.HudHeight.Value = 33;
+            settings.HudWidth.Value = 54;
+            settings.HudLeft.Value = 16;
+            settings.HudTop.Value = 23;
+            settings.HudOpacity.Value = 80;
+            Check(settings.WidthLabel.Text == "54%" && settings.HeightLabel.Text == "33%" &&
+                settings.LeftLabel.Text == "16%" && settings.TopLabel.Text == "23%" && settings.OpacityLabel.Text == "80%",
+                "拖动五个布局滑块时右侧百分比同步");
+            settings.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(settings.HeightLabel.Text == "15%" && settings.Draft.Height == 15 && settings.WidthLabel.Text == "38%" &&
+                settings.LeftLabel.Text == "5%" && settings.TopLabel.Text == "0%" && settings.OpacityLabel.Text == "90%",
+                "恢复默认布局同时更新数值与百分比");
             settings.HudWidth.Value = 50;
             settings.Dispatcher.InvokeAsync(() =>
             {

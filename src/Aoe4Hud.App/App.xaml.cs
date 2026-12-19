@@ -31,8 +31,10 @@ public partial class App : Application
         var store = new WorkspaceStore(path);
         try
         {
-            MainWindow = new MainWindow(store, store.Load());
-            MainWindow.Show();
+            var console = new MainWindow(store, store.Load());
+            MainWindow = console;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            console.StartDesktop();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {

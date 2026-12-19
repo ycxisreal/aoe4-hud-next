@@ -293,12 +293,20 @@ public partial class MainWindow : Window
         }
     }
 
-    // 关闭时提供保存、放弃或取消三种选择。
+    // 关闭控制台只隐藏窗口，保留识别、托盘和未保存的编辑。
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (!exiting && tray != null)
+        {
+            e.Cancel = true;
+            Hide();
+            if (hud?.IsVisible != true) ShowHud();
+            return;
+        }
         if (!dirty) return;
         var answer = MessageBox.Show(this, "关闭前保存全部方案？", Title, MessageBoxButton.YesNoCancel);
         e.Cancel = answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !Save());
+        if (e.Cancel) exiting = false;
     }
 
     // 统一显示操作反馈。
