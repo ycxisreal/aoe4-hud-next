@@ -1,8 +1,8 @@
 Unicode true
 RequestExecutionLevel user
 !include "MUI2.nsh"
-Name "AoE4 HUD"
-OutFile "${DEST}\AoE4-HUD-Setup.exe"
+Name "AoE4 HUD v${HUD_VERSION}"
+OutFile "${DEST}\${SETUP_NAME}"
 InstallDir "$LOCALAPPDATA\Programs\Aoe4Hud"
 SetCompressor zlib
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Aoe4Hud"
@@ -12,6 +12,14 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+; 使用主程序的产品版本，Windows 文件版本补齐四段。
+VIProductVersion "${HUD_VERSION}.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "AoE4 HUD"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "AoE4 HUD 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${HUD_VERSION}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${HUD_VERSION}.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" ""
 
 Section "AoE4 HUD 主程序"
     SectionIn RO
@@ -50,6 +58,7 @@ Section "AoE4 HUD 主程序"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\AoE4 HUD.lnk" "$INSTDIR\Aoe4Hud.App.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "AoE4 HUD"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${HUD_VERSION}"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\Aoe4Hud.App.exe"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
