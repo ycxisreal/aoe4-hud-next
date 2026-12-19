@@ -47,12 +47,21 @@ public partial class Options : Window
         HudOpacity.Value = defaults.Opacity;
     }
 
-    // 从历史移除当前选项。
+    // 可编辑下拉框在手输时可能保留旧选项，只允许删除完整匹配的历史 ID。
+    private void PlayerChanged(object sender, TextChangedEventArgs e)
+    {
+        if (e.OriginalSource is TextBox input)
+            DeletePlayer.IsEnabled = Draft.History.Exists(p => p.Id == input.Text.Trim());
+    }
+
+    // 删掉其他玩家后回到原账号，删掉当前账号则留空。所有变化仅作用于草稿。
     private void Remove(object sender, RoutedEventArgs e)
     {
-        Draft.History.RemoveAll(p => p.Id == Ids.Text.Trim());
+        var id = Ids.Text.Trim();
+        if (Draft.History.RemoveAll(p => p.Id == id) == 0) return;
+        if (Draft.PlayerId == id) Draft.PlayerId = "";
         Ids.Items.Refresh();
-        Ids.Text = "";
+        Ids.Text = Draft.PlayerId;
     }
 
     // 选择原生库和语言文件所在目录。

@@ -160,8 +160,11 @@ internal static partial class Program
                 "4v4 分组、场次缩写及分数缺失");
             var transport = new FakeHttp(body);
             using var http = new HttpClient(transport);
-            await new MatchClient(http,new Clock()).Refresh("5", true, (_,_) => {}, default);
+            await new MatchClient(http,new Clock()).Refresh("5", MatchQuery.InGame, (_,_) => {}, default);
             Check(transport.Count == (ongoing ? 7 : 6), ongoing ? "缺分限六次补查" : "等待对局限五次补查");
+            transport.Count = 0;
+            await new MatchClient(http,new Clock()).Refresh("5", MatchQuery.Startup, (_,_) => {}, default);
+            Check(transport.Count == 1, ongoing ? "启动查询缺分不补查" : "启动查询已结束的对局不重试");
         }
         Reject<InvalidDataException>(() => Match.Parse("""{"kind":"qm_ffa"}""","5"), "混战不展示");
     }

@@ -16,7 +16,7 @@ namespace Aoe4Hud.App;
 public partial class MainWindow
 {
     private readonly SpeechQueue speaker = new();
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient http;
     private CancellationTokenSource? running, fetching;
     private Hud? hud;
     private string? shortcut;
@@ -30,12 +30,14 @@ public partial class MainWindow
     private nint window;
     private const int KeyId = 308;
 
-    // 启动只建立控制台句柄来接收热键，界面直接进入未锁定的 HUD。
+    private const string NoPlayer = "点击齿轮打开控制台，可在设置中填写玩家 ID 查询对局。";
+
+    // 先显示未锁定的 HUD，再按已保存的玩家 ID 异步查询一次最近对局。
     internal void StartDesktop()
     {
         workspace.Settings.Locked = false;
-        if (workspace.Settings.PlayerId.Length == 0)
-            MatchStatus.Text = "点击齿轮打开控制台，可在设置中填写玩家 ID 查询对局。";
+        var hasPlayer = workspace.Settings.PlayerId.Length > 0;
+        MatchStatus.Text = hasPlayer ? "正在查询最近对局…" : NoPlayer;
         new WindowInteropHelper(this).EnsureHandle();
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开控制台", null, (_, _) => Restore());
@@ -56,6 +58,7 @@ public partial class MainWindow
         };
         tray.MouseDoubleClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
         ShowHud();
+        if (hasPlayer) RefreshMatch(MatchQuery.Startup);
     }
 
     // 原生托盘菜单不会随 WPF 模态窗口自动禁用，防止对话框打开时重复进入。
@@ -155,7 +158,7 @@ public partial class MainWindow
         switch (command)
         {
             case "run": ToggleRun(this, new()); break;
-            case "match": RefreshMatch(false); break;
+            case "match": RefreshMatch(MatchQuery.Manual); break;
             case "lock": ToggleLock(); break;
             case "options": Restore(); break;
             case "close": ExitDesktop(); break;
@@ -255,7 +258,8 @@ public partial class MainWindow
                 if (old.PlayerId != dialog.Draft.PlayerId || (inGame && match == null))
                 {
                     CancelMatch();
-                    if (inGame) RefreshMatch(true);
+                    if (dialog.Draft.PlayerId.Length == 0) UpdateMatch(null, NoPlayer);
+                    else if (inGame) RefreshMatch(MatchQuery.InGame);
                     else UpdateMatch(null, "玩家已切换，点击刷新查询。");
                 }
                 dirty = true;
@@ -407,7 +411,7 @@ public partial class MainWindow
             lastAlert = null;
             Events.Items.Clear();
         }
-        if (frame.Timer.HasValue && (frame.NewGame || !inGame)) RefreshMatch(true);
+        if (frame.Timer.HasValue && (frame.NewGame || !inGame)) RefreshMatch(MatchQuery.InGame);
         if (inGame && !frame.Timer.HasValue && lastTimeSeen + 6000 < Environment.TickCount64) CancelMatch();
         if (frame.Timer.HasValue) lastTimeSeen = Environment.TickCount64;
         inGame = frame.Timer.HasValue || (inGame && lastTimeSeen + 6000 >= Environment.TickCount64);
@@ -435,7 +439,7 @@ public partial class MainWindow
     }
 
     // 手动刷新即使没有计时也可用。
-    private void RefreshClick(object sender, RoutedEventArgs e) => RefreshMatch(false);
+    private void RefreshClick(object sender, RoutedEventArgs e) => RefreshMatch(MatchQuery.Manual);
 
     // 取消当前对局的请求与延时重试。
     private void CancelMatch()
@@ -446,15 +450,15 @@ public partial class MainWindow
     }
 
     // 请求代次由取消令牌隔离，网络故障不会终止采集。
-    private async void RefreshMatch(bool automatic)
+    private async void RefreshMatch(MatchQuery query)
     {
         CancelMatch();
         fetching = new();
         var token = fetching.Token;
-        if (automatic) UpdateMatch(null, "正在查询当前对局…");
+        if (query == MatchQuery.InGame) UpdateMatch(null, "正在查询当前对局…");
         try
         {
-            await new MatchClient(http, TimeProvider.System).Refresh(workspace.Settings.PlayerId, automatic,
+            await new MatchClient(http, TimeProvider.System).Refresh(workspace.Settings.PlayerId, query,
                 (data, status) => { if (!token.IsCancellationRequested) UpdateMatch(data, status); }, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

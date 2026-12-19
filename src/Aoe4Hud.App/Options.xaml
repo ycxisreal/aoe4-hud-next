@@ -13,15 +13,17 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="AoE4World 玩家 ID" FontWeight="Bold"/>
-                        <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,12" Text="个人主页 /players/ 后的数字。留空时仅使用本地识别。"/>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,12" Text="填写个人主页 /players/ 后的数字，启动时自动查询一次。留空可关闭查询。"/>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="移除历史" Click="Remove" Margin="10,0,0,0"/>
-                            <ComboBox x:Name="Ids" IsEditable="True" TextSearch.TextPath="Id" MaxDropDownHeight="180" IsTextSearchEnabled="False">
+                            <Button x:Name="DeletePlayer" DockPanel.Dock="Right" Content="删除所选 ID" Click="Remove"
+                                    IsEnabled="False" ToolTip="从历史中删除所选玩家，保存设置后生效" Margin="10,0,0,0"/>
+                            <ComboBox x:Name="Ids" IsEditable="True" TextBox.TextChanged="PlayerChanged" TextSearch.TextPath="Id" MaxDropDownHeight="180" IsTextSearchEnabled="False">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate><TextBlock Text="{Binding}"/></DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                         </DockPanel>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" Text="从下拉列表选择玩家即可切换或删除，保存设置后生效。"/>
                         <TextBlock Text="采集频率" FontWeight="Bold" Margin="0,28,0,10"/>
                         <ComboBox x:Name="Frequency" Style="{StaticResource Picker}">
                             <ComboBoxItem Content="每秒 1 次"/><ComboBoxItem Content="每秒 2 次"/>

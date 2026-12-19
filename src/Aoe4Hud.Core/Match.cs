@@ -70,10 +70,13 @@ public sealed record Match(string Kind, bool Ongoing, Player[] Allies, Player[] 
     }
 }
 
+// 启动只取一次快照，手动刷新可补分，识别到新局时还会等待对局更新。
+public enum MatchQuery { Startup, Manual, InGame }
+
 public sealed class MatchClient(HttpClient client, TimeProvider time)
 {
     // 对局未开始最多补查五次，分数缺失在一分钟内最多补查六次。
-    public async Task Refresh(string id, bool automatic, Action<Match?, string> update, CancellationToken token)
+    public async Task Refresh(string id, MatchQuery query, Action<Match?, string> update, CancellationToken token)
     {
         if (string.IsNullOrEmpty(id) || !id.All(char.IsAsciiDigit)) { update(null, "请在设置中填写玩家 ID。"); return; }
         int awaiting = 0, metrics = 0;
@@ -96,12 +99,12 @@ public sealed class MatchClient(HttpClient client, TimeProvider time)
                 if (match.Ongoing && match.Missing)
                 {
                     first ??= time.GetTimestamp();
-                    retry = metrics++ < 6 && time.GetElapsedTime(first.Value).TotalSeconds <= 52;
+                    retry = query != MatchQuery.Startup && metrics++ < 6 && time.GetElapsedTime(first.Value).TotalSeconds <= 52;
                     status = retry ? "等待分数更新" : "部分分数暂缺";
                 }
                 else
                 {
-                    retry = automatic && !match.Ongoing && awaiting++ < 5;
+                    retry = query == MatchQuery.InGame && !match.Ongoing && awaiting++ < 5;
                     status = match.Ongoing ? "对局进行中" : retry ? "等待新对局" : "最近一局已结束";
                 }
             }
@@ -109,7 +112,7 @@ public sealed class MatchClient(HttpClient client, TimeProvider time)
             catch (Exception e) when (e is HttpRequestException or JsonException or OperationCanceledException)
             {
                 token.ThrowIfCancellationRequested();
-                retry = automatic && awaiting++ < 5;
+                retry = query == MatchQuery.InGame && awaiting++ < 5;
                 status = retry ? "查询失败，稍后重试" : "对局查询失败，请检查网络或玩家 ID。";
             }
             token.ThrowIfCancellationRequested();

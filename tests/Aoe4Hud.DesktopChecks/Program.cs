@@ -2,6 +2,7 @@ using Aoe4Hud.App;
 using Aoe4Hud.Core;
 using System.Drawing;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
@@ -58,7 +59,7 @@ internal static class Program
             Match? current = null;
             try
             {
-                new MatchClient(client,TimeProvider.System).Refresh("1270139", false, (m, status) =>
+                new MatchClient(client,TimeProvider.System).Refresh("1270139", MatchQuery.Startup, (m, status) =>
                 {
                     current = m;
                     Console.WriteLine(status);
@@ -164,6 +165,76 @@ internal static class Program
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessageW(nint hwnd, int msg, nint wParam, nint lParam);
 
+    private sealed class MatchTransport : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        // 使用已结束的对局测试启动时的请求、阵容展示和历史姓名回填。
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests.Add(request.RequestUri!.PathAndQuery);
+            const string body = """{"kind":"rm_1v1","teams":[[{"profile_id":12,"name":"当前玩家"}],[{"profile_id":34}]]}""";
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) });
+        }
+    }
+
+    // 从真实设置入口选择历史记录，验证删除、取消以及保存后重新加载的结果。
+    private static void VerifyPlayers(string temp)
+    {
+        var store = new WorkspaceStore(Path.Combine(temp, "players.json"));
+        var model = Workspace.Create();
+        model.Settings.PlayerId = "12";
+        model.Settings.History = [new("12", ""), new("34", "其他玩家"), new("345", "相似 ID")];
+        var transport = new MatchTransport();
+        var console = new MainWindow(store, model, () => new ImageSource(), transport) { Opacity = 0 };
+        console.StartDesktop();
+        var hud = Application.Current.Windows.OfType<Hud>().Single();
+        Check(transport.Requests.SequenceEqual(["/api/v0/players/12/games/last?include_stats=true"]) &&
+            hud.Versus.IsVisible && console.Teams.Text.Contains("当前玩家") &&
+            store.Load().Settings.History.First().Name == "当前玩家", "启动按已保存的玩家 ID 拉取最近对局并回填姓名");
+        console.Restore();
+
+        // 在模态窗口消息循环中进行操作，避免接触实际用户配置。
+        void EditPlayer(Action<Options> change)
+        {
+            console.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<Options>().Single();
+                change(dialog);
+                if (dialog.IsVisible) dialog.Close();
+            }, DispatcherPriority.ApplicationIdle);
+            console.OptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        EditPlayer(dialog =>
+        {
+            Check(dialog.DeletePlayer.IsEnabled, "打开设置时可直接删除当前玩家");
+            dialog.Ids.SelectedIndex = 1;
+            dialog.DeletePlayer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(dialog.Ids.Text == "12" && dialog.Draft.History.Select(p => p.Id).SequenceEqual(["12", "345"]),
+                "删除选中 ID 保留当前玩家与相似 ID");
+        });
+        Check(model.Settings.History.Count == 3, "取消设置撤销历史删除");
+        EditPlayer(dialog =>
+        {
+            dialog.Ids.SelectedIndex = 1;
+            dialog.DeletePlayer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            dialog.Submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        Check(store.Load().Settings.History.Select(p => p.Id).SequenceEqual(["12", "345"]) &&
+            transport.Requests.Count == 1 && hud.Versus.IsVisible, "保存后仅移除所选历史，保留对局且不重复查询");
+        EditPlayer(dialog =>
+        {
+            dialog.DeletePlayer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(dialog.Ids.Text == "" && !dialog.DeletePlayer.IsEnabled, "删除当前玩家后清空输入并禁用删除");
+            dialog.Submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        var saved = store.Load().Settings;
+        Check(saved.PlayerId == "" && saved.History.Single().Id == "345" && hud.Notice.IsVisible &&
+            console.Teams.Text == "" && transport.Requests.Count == 1, "删除当前玩家后清除旧对局，不自动改用其他玩家");
+        console.ExitDesktop();
+    }
+
     // 验证首次启动、齿轮、关闭到托盘、隐藏期间的提醒和退出清理。
     private static void VerifyDesktopLifecycle(string temp)
     {
@@ -215,8 +286,10 @@ internal static class Program
         overlay.ExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(!overlay.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(console),
             "HUD 退出命令结束控制台与悬浮窗");
-        var fresh = new MainWindow(new WorkspaceStore(Path.Combine(temp, "fresh.json")), Workspace.Create());
+        var emptyTransport = new MatchTransport();
+        var fresh = new MainWindow(new WorkspaceStore(Path.Combine(temp, "fresh.json")), Workspace.Create(), () => new ImageSource(), emptyTransport);
         fresh.StartDesktop();
+        Check(emptyTransport.Requests.Count == 0 && fresh.MatchStatus.Text.Contains("玩家 ID"), "未填写 ID 时启动不查对局");
         var freshHud = Application.Current.Windows.OfType<Hud>().Single();
         freshHud.ExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(!freshHud.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(fresh), "未打开控制台时也能直接退出");
@@ -313,6 +386,7 @@ internal static class Program
         var model = Workspace.Create();
         var temp = Directory.CreateTempSubdirectory();
         VerifyDesktopLifecycle(temp.FullName);
+        VerifyPlayers(temp.FullName);
         var window = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "test.json")), model);
         new WindowInteropHelper(window).EnsureHandle();
         Replay(temp.FullName);
@@ -380,6 +454,8 @@ internal static class Program
             var rules = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "extra.json")), model);
             rules.Pages.SelectedIndex = 1;
             Render(rules, dir, "rules", 880, 575);
+            var players = new Options(new Preferences { PlayerId = "12345", History = [new("12345", "示例玩家")] }, _ => { });
+            Render(players, dir, "players", 540, 575);
             options.Pages.SelectedIndex = 1;
             Render(options, dir, "layout", 540, 575);
             var speech = new Options(model.Settings, _ => { });

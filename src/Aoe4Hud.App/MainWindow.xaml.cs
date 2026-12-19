@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using Aoe4Hud.Core;
@@ -45,8 +46,11 @@ public partial class MainWindow : Window
     public MainWindow(WorkspaceStore store, Workspace workspace) : this(store, workspace, () => new CaptureSession()) { }
 
     // 实时采集与截图回放共用窗口、调度和规则逻辑。
-    internal MainWindow(WorkspaceStore store, Workspace workspace, Func<IFrameSource> openCapture)
+    internal MainWindow(WorkspaceStore store, Workspace workspace, Func<IFrameSource> openCapture,
+        HttpMessageHandler? transport = null)
     {
+        http = transport == null ? new HttpClient() : new HttpClient(transport);
+        http.Timeout = TimeSpan.FromSeconds(10);
         this.openCapture = openCapture;
         InitializeComponent();
         this.store = store;

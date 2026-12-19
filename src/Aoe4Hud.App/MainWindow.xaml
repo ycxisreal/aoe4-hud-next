@@ -13,7 +13,7 @@
             </Border.Background>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Click="OptionsClick" Background="#274959" Foreground="White" Content="设置"/>
+                    <Button x:Name="OptionsButton" Click="OptionsClick" Background="#274959" Foreground="White" Content="设置"/>
                     <Button Click="HudClick" Background="#274959" Foreground="White" Content="显示悬浮窗" x:Name="HudButton"/>
                     <Button Click="ToggleRun" Background="#83E4CA" Foreground="#123937" FontWeight="Bold" MinWidth="112" Margin="4,0,0,0" x:Name="RunButton" Content="▶   开始识别"/>
                 </StackPanel>
