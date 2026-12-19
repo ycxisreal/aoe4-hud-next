@@ -127,6 +127,8 @@ internal static partial class Program
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken token)
         {
             if (r.RequestUri?.PathAndQuery != "/api/v0/players/5/games/last?include_stats=true") throw new Exception("接口路径");
+            var version = typeof(MatchClient).Assembly.GetName().Version!.ToString(3);
+            if (r.Headers.UserAgent.ToString() != $"Aoe4Hud/{version}") throw new Exception("对局请求版本不一致");
             Count++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         }

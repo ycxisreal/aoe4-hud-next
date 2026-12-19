@@ -258,6 +258,9 @@ internal static class Program
             !string.IsNullOrWhiteSpace(b.ToolTip as string)), "六个图标按钮及操作提示");
         overlay.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(console.IsVisible, "齿轮打开控制台");
+        var version = typeof(MainWindow).Assembly.GetName().Version!;
+        Check(version == typeof(MatchClient).Assembly.GetName().Version &&
+            console.Title.EndsWith($"v{version.ToString(3)}"), "控制台显示与核心库一致的发布版本");
         console.ProfileList.SelectedIndex = 1;
         console.Close();
         overlay.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
