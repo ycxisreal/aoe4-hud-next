@@ -1,0 +1,139 @@
+<Window x:Class="Aoe4Hud.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="AoE4 HUD  ·  控制台" Width="1090" Height="808" MinWidth="878" MinHeight="560"
+    Style="{StaticResource Shell}" WindowStartupLocation="CenterScreen" Closing="OnClosing">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="26,20">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4">
+                    <GradientStop Color="#102337" Offset="0"/>
+                    <GradientStop Color="#163B48" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Click="OptionsClick" Background="#274959" Foreground="White" Content="设置"/>
+                    <Button Click="HudClick" Background="#274959" Foreground="White" Content="显示悬浮窗" x:Name="HudButton"/>
+                    <Button Click="ToggleRun" Background="#83E4CA" Foreground="#123937" FontWeight="Bold" MinWidth="112" Margin="4,0,0,0" x:Name="RunButton" Content="▶   开始识别"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Fill="#EAC78C" Data="M1 1 H8 V7 H14 V1 H21 V7 H27 V1 H34 V15 L31 18 V31 L18 38 4 31 V18 L1 15 Z M10 17 L17 30 25 17 H21 L17 24 14 17 Z" VerticalAlignment="Center"/>
+                    <StackPanel Margin="15,0,0,0">
+                        <TextBlock Text="AoE4 HUD" FontFamily="Segoe UI Semibold" Foreground="White" FontSize="23"/>
+                        <TextBlock x:Name="LiveStatus" Foreground="#ACC6D1" FontSize="12" Text="识别已停止" TextTrimming="CharacterEllipsis" MaxWidth="380" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Bottom" Margin="26,0,26,16">
+            <Button DockPanel.Dock="Right" Content="保存全部方案" Style="{StaticResource Primary}" Click="SaveClick" Margin="12,0,0,0"/>
+            <TextBlock x:Name="Status" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Style="{StaticResource Caption}"/>
+        </DockPanel>
+        <Border DockPanel.Dock="Top" Background="White" CornerRadius="10" Margin="24,18,24,14" Padding="18,13">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="复制" Click="CopyProfile"/>
+                    <Button Content="重命名" Click="RenameProfile"/>
+                    <Button Content="新建  ⌄" Click="OpenMenu" Margin="0">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="空白方案" Click="NewProfile"/>
+                                <MenuItem Header="从标准预设创建" Click="StandardProfile"/>
+                                <MenuItem Header="导入旧版标定…" Click="ImportProfile"/>
+                                <Separator/>
+                                <MenuItem Header="删除当前方案" Foreground="#A1433C" Click="DeleteProfile"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+                <TextBlock Text="识别方案" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <ComboBox x:Name="ProfileList" Style="{StaticResource Picker}" Width="224" DisplayMemberPath="Name" Margin="0,0,16,0" SelectionChanged="SwitchProfile"/>
+                <TextBlock x:Name="Counts" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Style="{StaticResource Caption}"/>
+            </DockPanel>
+        </Border>
+        <Border Background="White" CornerRadius="10" Margin="24,0,24,14" Padding="18,12,18,16">
+            <TabControl x:Name="Pages" BorderThickness="0" Padding="0,14,0,0">
+                <TabItem Header="变量与标定">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button Content="连续标定" Click="WizardClick" Style="{StaticResource Primary}"/>
+                            <Button Content="＋ 添加变量" Click="AddVariable"/>
+                            <Button Content="编辑变量" Click="EditVariable"/>
+                            <Button Content="框选区域" Click="Calibrate"/>
+                            <Button Content="清除区域" Click="ClearArea"/>
+                            <Button Content="删除变量" Click="DeleteVariable"/>
+                        </StackPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                            <Button DockPanel.Dock="Right" Content="试算规则" Click="Preview" Style="{StaticResource Primary}" Margin="10,0,0,0"/>
+                            <TextBlock VerticalAlignment="Center" Foreground="#516675" TextWrapping="Wrap"
+                                Text="实时读数悬停可查看原文与置信度。试算仅使用手填值，时间单位为秒。"/>
+                        </DockPanel>
+                        <DataGrid x:Name="VariableGrid">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="变量名称" Width="1.2*" Binding="{Binding Item.Name}"/>
+                                <DataGridTextColumn Header="读取格式" Width="1*" Binding="{Binding Format}"/>
+                                <DataGridTemplateColumn Header="区域（左、上、宽、高）" Width="2*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}" Style="{StaticResource Caption}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="实时读数" Width="115">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Live}" ToolTip="{Binding Detail}" Foreground="#00796D" FontWeight="Bold"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="试算值" Width="116">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding Sample, UpdateSourceTrigger=PropertyChanged}" MaxLength="10"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="提醒规则">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button Content="＋ 添加规则" Click="AddRule" Style="{StaticResource Primary}"/>
+                            <Button Content="编辑规则" Click="EditRule"/>
+                            <Button Content="启用 / 停用" Click="ToggleRule"/>
+                            <Button Content="删除规则" Click="DeleteRule"/>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Margin="0,16,0,0" Foreground="#516675"
+                            Text="时间单位为秒。试算只判断条件，实时识别还会检查持续时间、冷却和单局次数。"/>
+                        <DataGrid x:Name="RuleGrid" MouseDoubleClick="EditRule">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="状态" Width="86" Binding="{Binding State}"/>
+                                <DataGridTextColumn Header="提醒内容" Width="1.4*" Binding="{Binding Message}"/>
+                                <DataGridTemplateColumn Header="触发条件" Width="2*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Condition}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Condition}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="持续 / 冷却 / 递增" Width="160" Binding="{Binding Timing}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="对局与提醒">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="刷新最近对局" Click="RefreshClick" Style="{StaticResource Primary}"/>
+                        <TextBlock DockPanel.Dock="Top" x:Name="MatchStatus" Margin="0,12" TextWrapping="Wrap" Text="计时器稳定后自动刷新，也可以手动查询最近一局。"/>
+                        <TextBlock DockPanel.Dock="Top" x:Name="Teams" TextWrapping="Wrap" LineHeight="24" Foreground="#26556A"/>
+                        <TextBlock DockPanel.Dock="Top" Text="本次提醒记录" FontWeight="Bold" Margin="0,24,0,8"/>
+                        <ListBox x:Name="Events" BorderThickness="0" Foreground="#376673"/>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+        </Border>
+    </DockPanel>
+</Window>

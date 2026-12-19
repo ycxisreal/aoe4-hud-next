@@ -1,0 +1,313 @@
+using Aoe4Hud.App;
+using Aoe4Hud.Core;
+using System.Drawing;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System.Text.Json;
+using Color = System.Drawing.Color;
+using Font = System.Drawing.Font;
+using Size = System.Windows.Size;
+using Region = Aoe4Hud.Core.Region;
+
+internal static class Program
+{
+    // 仅在内存生成测试画面，真实主屏检查只确认可抓取及尺寸。
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        using (var screen = ScreenReader.Capture())
+            Check($"{screen.Width}×{screen.Height}" == ScreenReader.Signature, "主屏采集 " + ScreenReader.Signature);
+        var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "aoe4-hud", "aoe4-hud.json");
+        using var reader = new ScreenReader("");
+        if (args.Contains("--legacy") && File.Exists(legacy))
+        {
+            var imported = Presets.Import(File.ReadAllText(legacy), "旧版");
+            Check(imported.Variables.Count(v => v.Area != null) == 12 && imported.Variables[10].Area == imported.Variables[11].Area,
+                "旧版 11 个框映射到 12 个变量 " + imported.Screen);
+            if (args.Contains("--fixtures"))
+            {
+                using var sample = new Bitmap("../../FrontEnd/aoe4-hud/docs/images/标定.png");
+                var result = reader.Read(sample, imported, default);
+                int?[] actual = imported.Variables.Select(v => result[v.Id].Parse(v.Format)).ToArray();
+                Check(actual.SequenceEqual(new int?[] { 100000,100000,100000,100000,null,null,null,null,null,9,7,10 }),
+                    "旧标定截图的库存、时间和人口正确，遮挡项未知");
+            }
+        }
+        if (args.Contains("--online"))
+        {
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var cancel = new CancellationTokenSource();
+            Match? current = null;
+            try
+            {
+                new MatchClient(client,TimeProvider.System).Refresh("1270139", false, (m, status) =>
+                {
+                    current = m;
+                    Console.WriteLine(status);
+                    cancel.Cancel();
+                }, cancel.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException) { }
+            Check(current != null && current.Allies.Any(p => p.Self), "AoE4World 在线读取与分组");
+        }
+        foreach (var gpu in new[] { true, false })
+        {
+            using var capture = new CaptureSession(gpu);
+            var probe = Workspace.Create().Profiles[0];
+            probe.Variables[0] = probe.Variables[0] with { Area = new Region(0, 0, 0.005, 0.01) };
+            Check(capture.Read(reader, probe, default).Count == 1, "实际采集 " + capture.Method);
+        }
+        using var image = new Bitmap(600, 120);
+        using (var g = Graphics.FromImage(image))
+        {
+            g.Clear(Color.FromArgb(24, 37, 52));
+            using var font = new Font("Arial", 22, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+            g.DrawString("1250", font, Brushes.White, 10, 4);
+            g.DrawString("09:42", font, Brushes.White, 10, 44);
+            g.DrawString("38/40", font, Brushes.White, 10, 84);
+        }
+        var profile = Workspace.Create().Profiles[0];
+        foreach (int i in new[] { 0, 9, 10, 11 })
+            profile.Variables[i] = profile.Variables[i] with { Area = new Region(0, Math.Clamp(i-8,0,2)/3d, 0.17, 1/3d) };
+        var scans = reader.Read(image, profile, default);
+        Console.WriteLine(string.Join(" ", scans.Values));
+        int[] expected = [1250, 582, 38, 40];
+        int k = 0;
+        foreach (var v in profile.Variables.Where(v => v.Area != null))
+            Check(scans[v.Id].Parse(v.Format) == expected[k++], v.Name);
+        foreach (var sample in new[] {"0", "1", "3", "7", "12", "200", "980", "12345"})
+        {
+            using (var g = Graphics.FromImage(image))
+            {
+                g.Clear(Color.FromArgb(24, 37, 52));
+                using var font = new Font("Arial", 21, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+                g.DrawString(sample, font, Brushes.White, 9, 6);
+            }
+            var test = reader.Read(image, profile, default)[profile.Variables[0].Id];
+            Check(test.Parse(ReadFormat.Integer) == int.Parse(sample), $"库存或人数 {sample}");
+        }
+        if (args.Contains("--ui")) Desktop(args);
+    }
+
+    private sealed class ImageSource : IFrameSource
+    {
+        private readonly Bitmap bitmap = new(600,120);
+        public string Method => "回放";
+
+        // 两个数字模拟两种资源位置，复用实际 Tesseract 和应用调度器。
+        public Dictionary<Guid, Scan> Read(ScreenReader reader, Profile profile, CancellationToken token)
+        {
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(Color.FromArgb(24, 37, 52));
+                using var font = new Font("Arial", 22, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+                g.DrawString("1250", font, Brushes.White, 10, 4);
+                g.DrawString("315", font, Brushes.White, 10, 44);
+            }
+            return reader.Read(bitmap, profile, token);
+        }
+
+        // 会话结束后立即回收回放画面。
+        public void Dispose() => bitmap.Dispose();
+    }
+
+    // 实时从第一方案切换到第二方案，检查试算、读数和提醒没有串用。
+    private static void Replay(string temp)
+    {
+        var state = Workspace.Create();
+        state.Settings.Speech = false;
+        state.Settings.Hz = 2;
+        for (int i = 0; i < 2; i++)
+        {
+            var p = state.Profiles[i];
+            var v = p.Variables[0];
+            p.Variables[0] = v with { Area = new Region(0, i/3d, 0.17, 1/3d) };
+            p.Rules.Clear();
+            p.Rules.Add(new Rule(v.Id, "==", i == 0 ? 1250 : 315, "布局" + i, true) { Hold = 1 });
+        }
+        var w = new MainWindow(new WorkspaceStore(Path.Combine(temp,"replay.json")), state, () => new ImageSource());
+        Check(w.Start(), "启动连续识别");
+        for (int i = 0; i < 2; i++)
+        {
+            w.ProfileList.SelectedIndex = i;
+            var limit = Environment.TickCount64 + 6000;
+            while (w.Events.Items.Count == 0 && Environment.TickCount64 < limit)
+            {
+                w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(20);
+            }
+            Check(w.Events.Items.Count == 1 && w.Events.Items[0].ToString()!.EndsWith("布局" + i), "连续采集到规则触发 " + i);
+        }
+        w.Stop();
+        Check(w.LiveStatus.Text == "识别已停止", "停止识别");
+    }
+
+    // 独立工作区测试，不展示控制台或保存玩家信息。
+    private static void Desktop(string[] args)
+    {
+        var app = new Application();
+        app.Resources = new ResourceDictionary { Source = new Uri("/Aoe4Hud.App;component/Theme.xaml", UriKind.Relative) };
+        var model = Workspace.Create();
+        var temp = Directory.CreateTempSubdirectory();
+        var window = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "test.json")), model);
+        new WindowInteropHelper(window).EnsureHandle();
+        Replay(temp.FullName);
+        var selector = (ComboBox)window.FindName("ProfileList");
+        selector.SelectedIndex = 1;
+        Check(model.ActiveId == model.Profiles[1].Id && window.VariableGrid.Items.Count == 13, "切换方案");
+        selector.SelectedIndex = 0;
+        var wizard = new CalibrationWindow(model.Profiles[0]);
+        Check(wizard.Draft.Count == 12, "连续标定");
+        var editor = new Editor(window, "编辑", "提醒内容", "检查", []);
+        VerifyForms(wizard, editor, model);
+        var options = new Options(model.Settings, _ => { });
+        var speaker = new SpeechQueue();
+        Check(speaker.Names().Length > 0 && speaker.Say(new() { Volume = 0 }, "人口已满") == null, "本机静音语音队列");
+        speaker.Stop();
+        var hud = new Hud(_ => { });
+        hud.Layout(model.Settings);
+        hud.SetLocked(true, "Alt + W");
+        var handle = new WindowInteropHelper(hud).Handle;
+        Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0x8000020, "鼠标穿透与不激活");
+        hud.SetLocked(false, "Alt + W");
+        Check((Hud.GetWindowLongW(handle, -20) & 0x8000020) == 0, "解除穿透");
+        hud.FoldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // 非整数 DPI 会对窗口取整，允许一个物理像素以内的高度偏差。
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(hud).DpiScaleY;
+        Check(hud.Body.Visibility == Visibility.Collapsed && Math.Abs(hud.Height-46)*dpi <= 1, "悬浮窗收起");
+        hud.FoldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(hud.Body.Visibility == Visibility.Visible && hud.Height > 46, "悬浮窗展开");
+        hud.Report(true, "标准布局    ·    09:42    ·    有效 12/12", null);
+        if (args.Contains("--fixtures"))
+        {
+            foreach (var file in Directory.GetFiles("../../FrontEnd/aoe4-hud/doc/接口数据", "*.json"))
+            {
+                var raw = File.ReadAllText(file);
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.GetProperty("teams")[1].GetArrayLength() == 0)
+                {
+                    try { Match.Parse(raw, "1"); throw new Exception("未拒绝空对手"); }
+                    catch (InvalidDataException) { Check(true, "旧版 4v4 样本缺少对手，拒绝残缺阵容"); }
+                    continue;
+                }
+                var id = doc.RootElement.GetProperty("teams")[1][0].GetProperty("profile_id").ToString();
+                var match = Match.Parse(raw, id);
+                Check(match.Allies[0].Self && match.Kind is "RM_1V1" or "RM_4V4", "旧版对局样本 " + match.Kind);
+                if (match.Kind == "RM_1V1") Check(match.Allies[0].Percent != null && match.Allies[0].Peak != null, "单排统计");
+            }
+        }
+        if (args.FirstOrDefault(a => a.StartsWith("--render=")) is string output)
+        {
+            var dir = output[9..];
+            Directory.CreateDirectory(dir);
+            var left = new Player("1", "青山之外", true, 1345, 1430, 1568, 1248, 812, 710, 53.35);
+            var right = new Player("2", "The Last Archer", false, 1426, 1491, 1620, 982, 1267, 890, 58.7);
+            hud.ShowTeams(new Match("RM_1V1", true, [left], [right]), "对局进行中");
+            Render(hud, dir, "solo", 778, 198);
+            var team = new Hud(_ => { });
+            team.Layout(new Preferences());
+            team.SetLocked(true, "Alt + W");
+            team.Report(true, "标准布局    ·    09:42    ·    有效 12/12", "请注意人口");
+            team.ShowTeams(new Match("RM_4V4", true, [left,right,left,right], [right,right,right,right]), "对局进行中");
+            Render(team, dir, "team", 730, 183);
+            Render(window, dir, "main", 1070, 768);
+            var rules = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "extra.json")), model);
+            rules.Pages.SelectedIndex = 1;
+            Render(rules, dir, "rules", 880, 575);
+            Render(options, dir, "options", 540, 575);
+        }
+        app.Shutdown();
+        temp.Delete(true);
+    }
+
+    // 自动完成对话框，用实际 WPF 路由事件检查标定、公式、历史和布局预览。
+    private static void VerifyForms(CalibrationWindow wizard, Editor editor, Workspace model)
+    {
+        var profile = model.Profiles[0];
+        wizard.Opacity = 0;
+        wizard.Topmost = false;
+        wizard.Loaded += (_, _) =>
+        {
+            wizard.ApplyDrag(new(202, 84), new(100, 50));
+            wizard.NextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wizard.ViewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(wizard.Saved.Children.Count == 1 && wizard.Draft[0].Area != null && profile.Variables[0].Area == null, "标定回显和草稿隔离");
+            var area = wizard.Draft[0].Area!;
+            Check(Math.Abs(area.Width*wizard.Surface.ActualWidth-102) < 0.01 &&
+                Math.Abs(area.Y*wizard.Surface.ActualHeight-50) < 0.01, "按逻辑尺寸反向拖动");
+            wizard.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        Check(wizard.ShowDialog() == true, "完成批量框选");
+        editor.Opacity = 0;
+        editor.Loaded += (_, _) =>
+        {
+            editor.Expression.Text = "[采金人数] > 7 && [黄金] < 100";
+            editor.Cooldown.Text = "22";
+            editor.Submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (editor.IsVisible) editor.Close();
+        };
+        var rule = editor.AskRule(profile,profile.Rules[2]);
+        Check(rule?.Cooldown == 22 && rule.Uses(profile.Variables[2].Id), "编辑器保存多变量规则");
+        var prefs = new Preferences { PlayerId="12", History=[new("345", "测试玩家")] };
+        int width = 0;
+        var settings = new Options(prefs, v => width = v.Width) { Opacity = 0 };
+        settings.Loaded += (_, _) =>
+        {
+            settings.Ids.SelectedIndex = 0;
+            settings.Pages.SelectedIndex = 1;
+            settings.UpdateLayout();
+            settings.HudWidth.Value = 50;
+            settings.Dispatcher.InvokeAsync(() =>
+            {
+                Check(settings.Ids.Text == "345", "玩家历史点击回填");
+                settings.Submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }, DispatcherPriority.ApplicationIdle);
+        };
+        Check(settings.ShowDialog() == true && width == 50 && settings.Draft.Width == 50 &&
+            settings.Draft.PlayerId == "345" && prefs.Width == 38 && prefs.PlayerId == "12", "设置预览与保存前副本隔离");
+    }
+
+    // 用实际 WPF 控件树生成预览，模拟不同大小的客户区。
+    private static void Render(Window window, string dir, string name, int width, int height)
+    {
+        var root = (FrameworkElement)window.Content;
+        window.Content = null;
+        root.DataContext = window.DataContext;
+        root.Resources.MergedDictionaries.Add(window.Resources);
+        root.Resources.MergedDictionaries.Add(Application.Current.Resources);
+        root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, window.FontFamily);
+        root.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, window.FontSize);
+        if (window is Hud) root.Height = height;
+        var size = new Size(width, height);
+        for (int i = 0; i < 2; i++)
+        {
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            root.UpdateLayout();
+            root.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+        }
+        var bitmap = new RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background, null, new Rect(size));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(root),null,new Rect(root.Margin.Left,root.Margin.Top,root.ActualWidth,root.ActualHeight));
+        }
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(dir, name+".png"));
+        encoder.Save(output);
+    }
+
+    // 失败时直接让测试进程返回错误。
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new InvalidOperationException(name);
+        Console.WriteLine("通过 " + name);
+    }
+}

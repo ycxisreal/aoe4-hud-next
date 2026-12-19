@@ -1,0 +1,53 @@
+<Window x:Class="Aoe4Hud.App.Editor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="460" Style="{StaticResource Shell}" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+    ResizeMode="NoResize" ShowInTaskbar="False" Background="White">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24">
+        <TextBlock x:Name="Label" Margin="0,0,0,6"/>
+        <TextBox x:Name="Input" MaxLength="80"/>
+        <StackPanel x:Name="VariableOptions" Visibility="Collapsed">
+            <TextBlock Text="读取格式" Margin="0,16,0,6"/>
+            <ComboBox Style="{StaticResource Picker}" x:Name="Format" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        </StackPanel>
+        <StackPanel x:Name="RuleOptions" Visibility="Collapsed">
+            <DockPanel Margin="0,16,0,6">
+                <CheckBox DockPanel.Dock="Right" x:Name="Advanced" Content="组合公式" Click="ChangeMode"/>
+                <TextBlock Text="条件变量"/>
+            </DockPanel>
+            <DockPanel>
+                <Button x:Name="Insert" DockPanel.Dock="Right" Content="插入变量" Click="InsertVariable" Margin="10,0,0,0"/>
+                <ComboBox Style="{StaticResource Picker}" x:Name="VariableList" DisplayMemberPath="Name" SelectedValuePath="Id"/>
+            </DockPanel>
+            <StackPanel x:Name="Simple">
+            <TextBlock Text="比较符与阈值（时间使用秒）" Margin="0,16,0,6"/>
+            <DockPanel>
+                <ComboBox Style="{StaticResource Picker}" x:Name="Operator" Width="90" Margin="0,0,10,0"/>
+                <TextBox x:Name="Threshold" MaxLength="10"/>
+            </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="Complex">
+                <TextBox x:Name="Expression" VerticalContentAlignment="Top" Height="94" Margin="0,8" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="支持 + − * / 与算术括号。用 &amp;&amp; 表示且，|| 表示或。&#10;示例   [木材] &gt; [食物]*1.5 &amp;&amp; [对局时间] &gt;= 540"/>
+            </StackPanel>
+            <UniformGrid Columns="3" Margin="0,18,0,10">
+                <TextBlock Text="持续（秒）"/><TextBlock Text="冷却（秒）"/><TextBlock Text="递增（秒）"/>
+                <TextBox x:Name="Hold" Margin="0,6,8,0"/><TextBox x:Name="Cooldown" Margin="0,6,8,0"/><TextBox x:Name="Increment" Margin="0,6,0,0"/>
+            </UniformGrid>
+            <TextBlock Text="触发时间点（可选，秒数用逗号分隔）" Margin="0,6"/>
+            <TextBox x:Name="Targets"/>
+            <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" Text="时间点按首个变量判断，每个时间点每局只提醒一次。"/>
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <CheckBox x:Name="Enabled" Content="启用规则"/>
+                <CheckBox x:Name="Once" Content="单局一次" Margin="28,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="Error" Foreground="#B33A29" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button IsCancel="True" Content="取消"/>
+            <Button x:Name="Submit" IsDefault="True" Content="确定" Click="Confirm" Style="{StaticResource Primary}" Margin="0"/>
+        </StackPanel>
+    </StackPanel>
+</ScrollViewer>
+</Window>

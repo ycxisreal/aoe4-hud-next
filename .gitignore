@@ -1,0 +1,14 @@
+# 本地项目说明与开发文档
+*.md
+/docs/
+/artifacts/
+.vs/
+.idea/
+**/bin/
+**/obj/
+*.user
+*.suo
+*.userprefs
+TestResults/
+*.log
+*.tmp

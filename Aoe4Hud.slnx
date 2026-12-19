@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Aoe4Hud.App/Aoe4Hud.App.csproj" />
+    <Project Path="src/Aoe4Hud.Core/Aoe4Hud.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Aoe4Hud.DesktopChecks/Aoe4Hud.DesktopChecks.csproj" />
+    <Project Path="tests/Aoe4Hud.Checks/Aoe4Hud.Checks.csproj" />
+  </Folder>
+</Solution>

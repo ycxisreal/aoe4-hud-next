@@ -1,0 +1,77 @@
+<Window x:Class="Aoe4Hud.App.Hud"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource Shell}" Title="AoE4 HUD" WindowStyle="None" AllowsTransparency="True"
+    ShowActivated="False" Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="HudButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="#FF264252"/>
+            <Setter Property="Foreground" Value="#E3EDF2"/>
+        </Style>
+        <DataTemplate x:Key="Solo">
+            <StackPanel Width="274">
+                <DockPanel Margin="0,0,0,3">
+                    <TextBlock DockPanel.Dock="Right" FontSize="12" Text="{Binding Record}" Foreground="#DBE4ED" VerticalAlignment="Center"/>
+                    <TextBlock FontSize="15" FontWeight="Bold" Margin="0,0,8,0" Text="{Binding Name}" Foreground="{Binding NameColor}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel>
+                    <Image DockPanel.Dock="Right" Width="31" Height="46" Source="{Binding Icon}"/>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontSize="21" FontFamily="Segoe UI Semibold" Text="{Binding RatingLabel}" Foreground="{Binding RatingColor}"/>
+                            <TextBlock Margin="12,0" VerticalAlignment="Center" Text="{Binding MmrLabel}" Foreground="#BED6E9"/>
+                            <TextBlock VerticalAlignment="Center" Text="{Binding RankLabel}" Foreground="#AAC0D5"/>
+                        </StackPanel>
+                        <TextBlock FontSize="12" Text="{Binding PeakLabel}" Foreground="{Binding PeakColor}"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="Team">
+            <DockPanel Width="326" Margin="0,2" TextElement.FontSize="13">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Record}" Foreground="#CFDFED"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding MmrLabel}" Foreground="#B5D1E8" Margin="7,0,10,0"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding RatingLabel}" Foreground="{Binding RatingColor}" FontWeight="Bold"/>
+                <TextBlock Text="{Binding Name}" Foreground="{Binding NameColor}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Border x:Name="Panel" VerticalAlignment="Top" CornerRadius="10" Background="#F3112233" Padding="10,7" BorderThickness="1" BorderBrush="#4851808F" TextElement.Foreground="White">
+        <DockPanel>
+            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" HorizontalAlignment="Stretch" MaxHeight="30">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="LockState" Foreground="#86DFCA" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button Style="{StaticResource HudButton}" Content="收起" Click="Fold" x:Name="FoldButton"/>
+                    <Button Style="{StaticResource HudButton}" Content="刷新" Tag="match" Click="ActionClick"/>
+                    <Button Style="{StaticResource HudButton}" Content="标定" Tag="wizard" Click="ActionClick"/>
+                    <Button Style="{StaticResource HudButton}" Content="设置" Tag="options" Click="ActionClick"/>
+                    <Button Style="{StaticResource HudButton}" Content="控制台" Tag="main" Click="ActionClick"/>
+                    <Button Style="{StaticResource HudButton}" Content="锁定" Tag="lock" Click="ActionClick" x:Name="LockButton"/>
+                    <Button Style="{StaticResource HudButton}" Content="开始识别" Tag="run" Click="ActionClick" Background="#00766B" x:Name="Run"/>
+                    <Button Style="{StaticResource HudButton}" Content="?" Tag="help" ToolTip="使用帮助" Click="ActionClick"/>
+                    <Button Style="{StaticResource HudButton}" Content="关闭" Tag="close" Click="ActionClick" Foreground="#FFBDAC"/>
+                </StackPanel>
+            </Viewbox>
+            <Viewbox DockPanel.Dock="Bottom" StretchDirection="DownOnly" x:Name="Footer" Margin="0,4,0,6" MaxHeight="22">
+                <TextBlock x:Name="Line" FontSize="12" Foreground="#BCCEDF"/>
+            </Viewbox>
+            <Grid x:Name="Body">
+                <TextBlock x:Name="Notice" TextAlignment="Center" TextWrapping="Wrap" Foreground="#D8E2EC" FontSize="13" VerticalAlignment="Center"/>
+                <Viewbox x:Name="Versus" Visibility="Collapsed" StretchDirection="DownOnly">
+                    <StackPanel Orientation="Horizontal">
+                        <ItemsControl x:Name="LeftTeam" VerticalAlignment="Center"/>
+                        <StackPanel Width="116" Margin="10,0" VerticalAlignment="Center">
+                            <TextBlock Text="VS" TextAlignment="Center" FontFamily="Georgia" FontStyle="Italic" FontSize="20" Foreground="#F1CA88"/>
+                            <TextBlock TextAlignment="Center" x:Name="Mode" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock TextAlignment="Center" x:Name="Phase" Foreground="#B8D0DD" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <ItemsControl x:Name="RightTeam" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Viewbox>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>
