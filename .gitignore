@@ -1,5 +1,5 @@
 # 本地项目说明与开发文档
-*.md
+PROJECT_STRUCTURE.md
 /docs/
 /artifacts/
 .vs/
