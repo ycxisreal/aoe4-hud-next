@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Aoe4Hud.Core;
 
@@ -15,7 +16,17 @@ public sealed record Preferences
     public bool Speech { get; set; } = true;
     public int Rate { get; set; }
     public int Volume { get; set; } = 100;
-    public bool UseMelo { get; set; } = true;
+    public bool UseEdge { get; set; } = true;
+    public string EdgeVoice { get; set; } = "zh-CN-XiaoxiaoNeural";
+
+    // 旧版使用本机语音的用户继续离线播报，保存时只输出新版字段。
+    [JsonPropertyName("useMelo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyMelo
+    {
+        get => null;
+        set { if (value.HasValue) UseEdge = value.Value; }
+    }
+
     public string Voice { get; set; } = "";
     public int Width { get; set; } = 38;
     public int Height { get; set; } = 15;
@@ -32,7 +43,7 @@ public sealed record Preferences
             History.Any(p => p == null || string.IsNullOrEmpty(p.Id) || !p.Id.All(char.IsAsciiDigit)) ||
             Hz is < 1 or > 2 || Volume is < 0 or > 100 || Rate is < -10 or > 10 ||
             Width is < 20 or > 80 || Height is < 10 or > 50 || Opacity is < 20 or > 100 ||
-            Left is < 0 or > 80 || Top is < 0 or > 90 || Voice == null || OcrFolder == null)
+            Left is < 0 or > 80 || Top is < 0 or > 90 || string.IsNullOrWhiteSpace(EdgeVoice) || Voice == null || OcrFolder == null)
             throw new InvalidDataException("请检查玩家 ID、识别频率、语音和窗口设置。");
     }
 

@@ -75,9 +75,15 @@
                         <CheckBox IsChecked="{Binding Speech}" Content="启用语音播报" Margin="0,0,0,20"/>
                         <TextBlock Text="语音引擎" FontWeight="Bold" Margin="0,0,0,8"/>
                         <ComboBox Style="{StaticResource Picker}" x:Name="Engine" SelectionChanged="ChangeEngine">
-                            <ComboBoxItem Content="MeloTTS  ·  中文自然语音（推荐）"/>
+                            <ComboBoxItem Content="Edge TTS  ·  在线自然语音（推荐）"/>
                             <ComboBoxItem Content="Windows  ·  系统语音"/>
                         </ComboBox>
+                        <StackPanel x:Name="EdgePanel" Margin="0,12,0,0">
+                            <TextBlock Text="普通话音色" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <ComboBox x:Name="EdgeVoices" Style="{StaticResource Picker}" DisplayMemberPath="DisplayName"
+                                SelectedValuePath="ShortName" SelectedValue="{Binding EdgeVoice, Mode=TwoWay}"
+                                SelectionChanged="ChangeVoice"/>
+                        </StackPanel>
                         <StackPanel x:Name="VoicePanel" Margin="0,12,0,0">
                             <TextBlock Text="系统音色" FontWeight="Bold" Margin="0,0,0,8"/>
                             <ComboBox Style="{StaticResource Picker}" x:Name="Voices"/>
@@ -93,7 +99,10 @@
                         <TextBlock x:Name="VolumeLabel" DockPanel.Dock="Right" Text="{Binding ElementName=HudVolume, Path=Value, StringFormat='{}{0:0}%'}" Width="52" HorizontalAlignment="Right" TextAlignment="Right"/>
                         <Slider x:Name="HudVolume" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
-                        <Button Content="试听提醒" HorizontalAlignment="Left" Click="Listen" Margin="0,18"/>
+                        <DockPanel Margin="0,12,0,0">
+                            <Button Content="试听提醒" Click="Listen"/>
+                            <TextBlock x:Name="PreviewStatus" VerticalAlignment="Center" Foreground="#00796D" TextWrapping="Wrap"/>
+                        </DockPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

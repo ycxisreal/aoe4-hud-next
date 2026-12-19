@@ -9,6 +9,7 @@ public partial class Options : Window
     internal Preferences Draft { get; }
     private readonly Action<Preferences> preview;
     private readonly SpeechQueue speaker = new();
+    private int previewId;
 
     // 设置窗口只修改副本，布局即时预览。
     internal Options(Preferences current, Action<Preferences> preview)
@@ -16,15 +17,17 @@ public partial class Options : Window
         InitializeComponent();
         this.preview = preview;
         Draft = current with { History = [..current.History] };
+        EdgeVoices.ItemsSource = EdgeSpeech.Voices;
+        if (!EdgeSpeech.Voices.Any(v => v.ShortName == Draft.EdgeVoice)) Draft.EdgeVoice = new Preferences().EdgeVoice;
         DataContext = Draft;
         Ids.ItemsSource = Draft.History;
         Ids.Text = Draft.PlayerId;
         Frequency.SelectedIndex = Draft.Hz - 1;
-        Engine.SelectedIndex = Draft.UseMelo ? 0 : 1;
+        Engine.SelectedIndex = Draft.UseEdge ? 0 : 1;
         Voices.Items.Add("自动选择中文");
         foreach (var name in speaker.Names()) Voices.Items.Add(name);
         Voices.SelectedIndex = Math.Max(0, Voices.Items.IndexOf(Draft.Voice));
-        Closed += (_, _) => speaker.Stop();
+        Closed += (_, _) => StopPreview();
     }
 
     // 滑块在绑定回写后再刷新位置。
@@ -65,18 +68,36 @@ public partial class Options : Window
     // 系统音色独立保存，切换模式不清空原来的选择。
     private void ChangeEngine(object sender, SelectionChangedEventArgs e)
     {
+        StopPreview();
+        Draft.UseEdge = Engine.SelectedIndex == 0;
+        EdgePanel.Visibility = Draft.UseEdge ? Visibility.Visible : Visibility.Collapsed;
+        VoicePanel.Visibility = Draft.UseEdge ? Visibility.Collapsed : Visibility.Visible;
+        VoiceInfo.Text = Draft.UseEdge ? "晓晓原速预设可离线播放。其余文本发送至微软合成，失败时用系统语音。" : "使用 Windows 已安装的语音，默认优先选择中文。";
+    }
+
+    // 选择新音色时取消前一条试听，避免把迟到的网络响应当成新音色。
+    private void ChangeVoice(object sender, SelectionChangedEventArgs e)
+    {
+        StopPreview();
+    }
+
+    // 使过期试听不能改写后续的进度提示。
+    private void StopPreview()
+    {
+        previewId++;
         speaker.Stop();
-        Draft.UseMelo = Engine.SelectedIndex == 0;
-        VoicePanel.Visibility = Draft.UseMelo ? Visibility.Collapsed : Visibility.Visible;
-        VoiceInfo.Text = Draft.UseMelo ? "离线中文神经语音。自定义提醒首次合成需要几秒钟。" : "使用 Windows 已安装的语音，默认优先选择中文。";
+        PreviewStatus.Text = "";
     }
 
     // 提交前试听当前参数。
-    private void Listen(object sender, RoutedEventArgs e)
+    private async void Listen(object sender, RoutedEventArgs e)
     {
         Draft.Voice = Voices.SelectedIndex > 0 ? (string)Voices.SelectedItem : "";
-        speaker.Stop();
-        _ = speaker.Say(Draft, "请注意人口", error => VoiceInfo.Text = error);
+        StopPreview();
+        var current = previewId;
+        PreviewStatus.Text = "正在试听…";
+        await speaker.Say(Draft, "请注意人口", error => PreviewStatus.Text = error);
+        if (current == previewId && PreviewStatus.Text == "正在试听…") PreviewStatus.Text = "";
     }
 
     // 校验玩家 ID 和其余控制项。

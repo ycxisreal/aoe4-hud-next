@@ -1,14 +1,13 @@
-using System.IO;
-using System.Media;
 using Aoe4Hud.Core;
 
 namespace Aoe4Hud.App;
 
-internal sealed class SpeechQueue(MeloVoice? model = null)
+internal sealed class SpeechQueue(EdgeSpeech? model = null)
 {
-    private readonly MeloVoice melo = model ?? MeloVoice.Shared;
+    private readonly EdgeSpeech edge = model ?? EdgeSpeech.Shared;
     private CancellationTokenSource? session;
     private Task tail = Task.CompletedTask;
+    private long retryAfter;
     private dynamic? voice;
 
     // 通过 Windows SAPI 枚举本机语音，允许没有安装语音的系统继续使用文字提醒。
@@ -31,7 +30,7 @@ internal sealed class SpeechQueue(MeloVoice? model = null)
         return tail = Deliver(tail, settings with { }, message, report, session.Token);
     }
 
-    // 模型推理和同步播放只在后台执行，取消后丢弃迟到的音频或错误。
+    // 在线合成和音频播放只在后台执行，取消后丢弃迟到的音频或错误。
     private async Task Deliver(Task previous, Preferences settings, string message,
         Action<string> report, CancellationToken token)
     {
@@ -39,24 +38,23 @@ internal sealed class SpeechQueue(MeloVoice? model = null)
         {
             await previous;
             token.ThrowIfCancellationRequested();
-            if (settings.UseMelo)
+            if (settings.UseEdge)
             {
                 try
                 {
-                    await Task.Run(() =>
+                    await Task.Run(async () =>
                     {
-                        byte[] wave = melo.Wave(message, settings.Rate, settings.Volume, token);
-                        using var stream = new MemoryStream(wave);
-                        using var player = new SoundPlayer(stream);
-                        using var stop = token.Register(player.Stop);
-                        token.ThrowIfCancellationRequested();
-                        player.PlaySync();
+                        var audio = await edge.Read(settings, message, token,
+                            Environment.TickCount64 >= retryAfter);
+                        await EdgeSpeech.Play(audio, settings.Volume, token);
                     }, token);
                     return;
                 }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
-                    report("MeloTTS 暂不可用，本次使用 Windows 语音。");
+                    // 连续断网时仍播放本地缓存，避免每条提醒都再等一次网络超时。
+                    if (Environment.TickCount64 >= retryAfter) retryAfter = Environment.TickCount64 + 15000;
+                    report("Edge TTS 暂不可用，本次使用 Windows 语音。");
                 }
             }
             token.ThrowIfCancellationRequested();
@@ -90,6 +88,7 @@ internal sealed class SpeechQueue(MeloVoice? model = null)
         session?.Cancel();
         session?.Dispose();
         session = null;
+        retryAfter = 0;
         tail = Task.CompletedTask;
         try { voice?.Speak("", 3); }
         catch (Exception) { voice = null; }

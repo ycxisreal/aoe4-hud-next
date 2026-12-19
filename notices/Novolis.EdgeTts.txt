@@ -1,0 +1,30 @@
+AoE4 HUD 使用 Novolis.Audio.Voice.EdgeTts，按 LGPL-3.0-only 分发。
+来源 https://github.com/Novolis-Platform/novolis-audio/tree/7f90eb63e1df30c94a308a30393410e2ab7631d0/src/Novolis.Audio.Voice.EdgeTts
+2026-12-19 修改 EdgeVoice.cs 和 EdgeVoiceCatalog.cs 增加四种普通话音色，使用独立 .NET 10 项目文件。
+许可全文见 LGPL-3.0.txt。随包提供对应源代码 Novolis.EdgeTts-source.zip。
+解压后执行 dotnet build -c Release，退出程序后可用生成的同名 DLL 替换应用目录的语音库。
+允许为修改此库及调试这些修改进行逆向工程。
+
+# Third-party notices — Novolis.Audio.Voice.EdgeTts
+
+This package contains software derived from / translated from
+[edge-tts](https://github.com/rany2/edge-tts) by rany2 and contributors.
+
+## Upstream
+
+- Project: [rany2/edge-tts](https://github.com/rany2/edge-tts)
+- Upstream license: LGPLv3 (except `srt_composer.py`, which is not used here)
+- Copyright (LGPL portions): Copyright (c) 2025- rany \<rany@riseup.net\>
+
+## This package
+
+`Novolis.Audio.Voice.EdgeTts` is licensed under **LGPL-3.0-only** because it is
+derived from the edge-tts implementation of the Microsoft Edge Read Aloud
+protocol, including the Sec-MS-GEC v2 token algorithm.
+
+The full license text is included in this repository and NuGet package at:
+
+- `LGPL-3.0.txt`
+
+The remainder of the **novolis-audio** repository remains under the MIT license
+except where a package explicitly overrides it (this package).

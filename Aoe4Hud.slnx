@@ -7,4 +7,7 @@
     <Project Path="tests/Aoe4Hud.DesktopChecks/Aoe4Hud.DesktopChecks.csproj" />
     <Project Path="tests/Aoe4Hud.Checks/Aoe4Hud.Checks.csproj" />
   </Folder>
+  <Folder Name="/third_party/">
+    <Project Path="third_party/Novolis.Audio.Voice.EdgeTts/Novolis.Audio.Voice.EdgeTts.csproj" />
+  </Folder>
 </Solution>

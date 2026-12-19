@@ -14,11 +14,21 @@
     <Content Include="$(PkgTesseract)/x64/*.dll" Link="ocr/%(Filename)%(Extension)" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ocr/tessdata/eng.traineddata" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../notices/*" Link="notices/%(Filename)%(Extension)" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="voice/**/*" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <ProjectReference Include="../../third_party/Novolis.Audio.Voice.EdgeTts/Novolis.Audio.Voice.EdgeTts.csproj" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <Content Include="voice/clips/*.mp3" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <Resource Include="Ranks/*.png" />
     <InternalsVisibleTo Include="Aoe4Hud.DesktopChecks" />
     <ProjectReference Include="../Aoe4Hud.Core/Aoe4Hud.Core.csproj" />
   </ItemGroup>
+  <!-- 保留可替换的 Edge TTS 程序集，发布时将对应源码附在 notices。 -->
+  <Target Name="KeepEdgeLibraryExternal" BeforeTargets="_ComputeFilesToBundle">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Novolis.Audio.Voice.EdgeTts.dll'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

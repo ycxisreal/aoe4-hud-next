@@ -19,15 +19,16 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // 开发时显式生成默认语速的内置短句，发布版无需提前初始化模型。
+        // 只在显式要求时联网预生成标准方案的晓晓原速短句。
         if (args.FirstOrDefault(a => a.StartsWith("--bake=")) is string bake)
         {
             var path = Directory.CreateDirectory(bake[7..]).FullName;
-            using var melo = new MeloVoice(Path.Combine(AppContext.BaseDirectory, "voice"));
+            var settings = new Preferences();
             foreach (var rule in Workspace.Create().Profiles[0].Rules)
             {
-                var bytes = melo.Generate(rule.Message, 0);
-                File.WriteAllBytes(Path.Combine(path, MeloVoice.ClipName(rule.Message)), bytes);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var bytes = EdgeSpeech.Synthesize(rule.Message, settings.EdgeVoice, 0, timeout.Token).GetAwaiter().GetResult();
+                File.WriteAllBytes(Path.Combine(path, EdgeSpeech.ClipName(rule.Message)), bytes);
                 Console.WriteLine($"{rule.Message}   {bytes.Length}");
             }
             return;
@@ -221,41 +222,74 @@ internal static class Program
         Check(!freshHud.IsVisible && !Application.Current.Windows.Cast<Window>().Contains(fresh), "未打开控制台时也能直接退出");
     }
 
-    // 在 WPF 消息循环中等待静音播放，覆盖真实推理、队列取消和资源缺失回退。
-    private static void VerifySpeech(string temp)
+    // 通过可替换的下载函数验证离线短句、合成参数、内存缓存、回退和取消。
+    private static void VerifySpeech(string temp, bool online)
     {
-        var folder = Path.Combine(AppContext.BaseDirectory, "voice");
         var workspace = Workspace.Create();
-        Check(workspace.Profiles[0].Rules.All(rule =>
-            File.Exists(Path.Combine(folder, "clips", MeloVoice.ClipName(rule.Message)))), "预设全部具备离线音频");
-        using var melo = new MeloVoice(folder);
-        var normal = melo.Wave("请注意人口", 0, 100, default);
-        var muted = melo.Wave("请注意人口", 0, 0, default);
-        Check(normal.Skip(44).Any(b => b != 0) && muted.Skip(44).All(b => b == 0), "音量不影响缓存原声");
-        var custom = melo.Wave("请注意黄金库存", 2, 80, default);
-        Check(custom.Length > 4400 && custom.Skip(44).Any(b => b != 0), "MeloTTS 合成自定义中文语音");
         var reports = new List<string>();
-        var speaker = new SpeechQueue(melo);
         var prefs = new Preferences { Volume = 0 };
-        var windows = prefs with { UseMelo = false };
+        var windows = prefs with { UseEdge = false };
+        var remote = prefs with { EdgeVoice = "zh-CN-YunxiNeural", Rate = 2 };
+        int calls = 0;
+        var edge = new EdgeSpeech((text, voice, rate, token) =>
+        {
+            calls++;
+            if (voice != remote.EdgeVoice || rate != 2) throw new IOException("离线测试");
+            return File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "voice", "clips",
+                EdgeSpeech.ClipName("请注意人口")), token);
+        });
+        foreach (var rule in workspace.Profiles[0].Rules)
+        {
+            var audio = edge.Read(prefs, rule.Message, default).GetAwaiter().GetResult();
+            using var reader = new NAudio.Wave.Mp3FileReaderBase(new MemoryStream(audio),
+                fmt => new NAudio.Wave.AcmMp3FrameDecompressor(fmt));
+            Check(reader.TotalTime.TotalSeconds > 0.3 && calls == 0, "原速预设无需联网 " + rule.Message);
+        }
+        var first = edge.Read(remote, "自定义", default).GetAwaiter().GetResult();
+        var second = edge.Read(remote with { Volume = 60 }, "自定义", default).GetAwaiter().GetResult();
+        Check(calls == 1 && ReferenceEquals(first, second), "传递音色与语速，改变音量复用缓存");
+        var speaker = new SpeechQueue(edge);
         WaitForSpeech(speaker.Say(windows, "请注意人口", reports.Add));
-        Check(speaker.Names().Length > 0 && reports.Count == 0, "本机静音语音队列");
+        Check(speaker.Names().Length > 0 && reports.Count == 0 && calls == 1, "本机静音播报不联网");
         WaitForSpeech(speaker.Say(prefs, "请注意人口", reports.Add));
-        Check(reports.Count == 0, "离线自然语音静音播放");
-        _ = speaker.Say(prefs, "请注意人口", reports.Add);
-        var pending = speaker.Say(prefs, "人口已满", reports.Add);
+        Check(reports.Count == 0, "晓晓预设静音播放");
+        WaitForSpeech(speaker.Say(prefs, "离线测试", reports.Add));
+        Check(reports.Count == 1 && reports[0].Contains("Windows"), "网络不可用时回退系统语音");
+        WaitForSpeech(speaker.Say(prefs, "第二条离线提醒", reports.Add));
+        Check(calls == 2 && reports.Count == 2, "离线期间不重复等待网络请求");
         speaker.Stop();
+        reports.Clear();
+        var started = new ManualResetEventSlim();
+        var slow = new SpeechQueue(new EdgeSpeech(async (_, _, _, token) =>
+        {
+            started.Set();
+            await Task.Delay(30000, token);
+            return [];
+        }));
+        _ = slow.Say(prefs, "合成中", reports.Add);
+        var pending = slow.Say(prefs, "排队中", reports.Add);
+        Check(started.Wait(2000), "模拟在线语音请求");
+        slow.Stop();
         WaitForSpeech(pending);
-        Check(reports.Count == 0, "取消旧语音队列");
-        using var missing = new MeloVoice(temp);
-        var fallback = new SpeechQueue(missing);
-        WaitForSpeech(fallback.Say(prefs, "人口已满", reports.Add));
-        Check(reports.Count == 1 && reports[0].Contains("Windows"), "缺少模型时切换为本机语音");
-        fallback.Stop();
-        workspace.Settings = windows;
-        var store = new WorkspaceStore(Path.Combine(temp, "voice.json"));
+        Check(reports.Count == 0, "取消未完成请求与排队提醒，无迟到回退");
+        var file = Path.Combine(temp, "voice.json");
+        var store = new WorkspaceStore(file);
+        workspace.Settings = remote;
         store.Save(workspace);
-        Check(!store.Load().Settings.UseMelo, "保存 Windows 语音选择");
+        var loaded = store.Load().Settings;
+        Check(loaded.UseEdge && loaded.EdgeVoice == remote.EdgeVoice, "保存并恢复 Edge 音色");
+        string json = File.ReadAllText(file);
+        Check(!json.Contains("useMelo"), "不再写入旧引擎字段");
+        foreach (var use in new[] { true, false })
+        {
+            File.WriteAllText(file, json.Replace("\"useEdge\": true", "\"useMelo\": " + (use ? "true" : "false")));
+            Check(store.Load().Settings.UseEdge == use, "迁移原配置并保留离线偏好 " + use);
+        }
+        if (!online) return;
+        var live = new SpeechQueue();
+        WaitForSpeech(live.Say(remote, "请注意黄金库存", reports.Add));
+        Check(reports.Count == 0, "真实联网合成云希变速中文并静音播放，无系统语音回退");
+        live.Stop();
     }
 
     // 处理调度器中的异步操作，超时让测试失败。
@@ -291,7 +325,7 @@ internal static class Program
         var editor = new Editor(window, "编辑", "提醒内容", "检查", []);
         VerifyForms(wizard, editor, model);
         var options = new Options(model.Settings, _ => { });
-        VerifySpeech(temp.FullName);
+        VerifySpeech(temp.FullName, args.Contains("--edge-online"));
         var hud = new Hud(_ => { });
         hud.Layout(model.Settings);
         hud.SetLocked(true, "Alt+W");
@@ -391,14 +425,17 @@ internal static class Program
         settings.Loaded += (_, _) =>
         {
             settings.Pages.SelectedIndex = 2;
-            Check(settings.Engine.SelectedIndex == 0 && settings.VoicePanel.Visibility == Visibility.Collapsed, "默认使用 MeloTTS");
+            Check(settings.Engine.SelectedIndex == 0 && settings.EdgeVoices.SelectedIndex == 0 &&
+                settings.EdgeVoices.Items.Count == 4 && settings.VoicePanel.Visibility == Visibility.Collapsed, "默认 Edge TTS 晓晓，提供四种普通话音色");
+            settings.EdgeVoices.SelectedIndex = 1;
+            Check(settings.Draft.EdgeVoice == "zh-CN-YunxiNeural", "更换为云希");
             settings.Engine.SelectedIndex = 1;
             settings.UpdateLayout();
             settings.HudRate.Value = 3;
             settings.HudVolume.Value = 65;
             Check(settings.RateLabel.Text == "3" && settings.VolumeLabel.Text == "65%" &&
                 settings.Draft.Rate == 3 && settings.Draft.Volume == 65, "语音滑块与读数同步");
-            Check(!settings.Draft.UseMelo && settings.VoicePanel.IsVisible, "切换到 Windows 后可选择本机语音");
+            Check(!settings.Draft.UseEdge && settings.VoicePanel.IsVisible, "切换到 Windows 后可选择本机语音");
             settings.Ids.SelectedIndex = 0;
             settings.Pages.SelectedIndex = 1;
             settings.UpdateLayout();
@@ -422,7 +459,7 @@ internal static class Program
             }, DispatcherPriority.ApplicationIdle);
         };
         Check(settings.ShowDialog() == true && width == 50 && settings.Draft.Width == 50 &&
-            !settings.Draft.UseMelo && prefs.UseMelo && settings.Draft.PlayerId == "345" && prefs.Width == 38 && prefs.PlayerId == "12", "设置预览与保存前副本隔离");
+            !settings.Draft.UseEdge && prefs.UseEdge && settings.Draft.PlayerId == "345" && prefs.Width == 38 && prefs.PlayerId == "12", "设置预览与保存前副本隔离");
     }
 
     // 用实际 WPF 控件树生成预览，模拟不同大小的客户区。
