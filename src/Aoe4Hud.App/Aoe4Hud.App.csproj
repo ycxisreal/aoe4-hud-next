@@ -23,6 +23,14 @@
     <InternalsVisibleTo Include="Aoe4Hud.DesktopChecks" />
     <ProjectReference Include="../Aoe4Hud.Core/Aoe4Hud.Core.csproj" />
   </ItemGroup>
+  <!-- 在 obj 中生成带版本的 Windows 清单，避免写回源文件。 -->
+  <Target Name="SetHudManifestVersion" AfterTargets="PrepareForBuild">
+    <Copy SourceFiles="app.manifest" DestinationFiles="$(IntermediateOutputPath)app.manifest" />
+    <PropertyGroup>
+      <ApplicationManifest>$(IntermediateOutputPath)app.manifest</ApplicationManifest>
+    </PropertyGroup>
+    <XmlPoke XmlInputPath="$(ApplicationManifest)" Query="/*/*[local-name()='assemblyIdentity']/@version" Value="$(Version).0" />
+  </Target>
   <!-- 保留可替换的 Edge TTS 程序集，发布时将对应源码附在 notices。 -->
   <Target Name="KeepEdgeLibraryExternal" BeforeTargets="_ComputeFilesToBundle">
     <ItemGroup>

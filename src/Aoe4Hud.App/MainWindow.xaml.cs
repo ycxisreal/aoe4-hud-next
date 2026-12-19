@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         http.Timeout = TimeSpan.FromSeconds(10);
         this.openCapture = openCapture;
         InitializeComponent();
+        Title += $"  ·  v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         this.store = store;
         this.workspace = workspace;
         RefreshProfiles();

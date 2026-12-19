@@ -75,6 +75,8 @@ public enum MatchQuery { Startup, Manual, InGame }
 
 public sealed class MatchClient(HttpClient client, TimeProvider time)
 {
+    private static readonly string UserAgent = $"Aoe4Hud/{typeof(MatchClient).Assembly.GetName().Version!.ToString(3)}";
+
     // 对局未开始最多补查五次，分数缺失在一分钟内最多补查六次。
     public async Task Refresh(string id, MatchQuery query, Action<Match?, string> update, CancellationToken token)
     {
@@ -90,7 +92,7 @@ public sealed class MatchClient(HttpClient client, TimeProvider time)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get,
                     $"https://aoe4world.com/api/v0/players/{id}/games/last?include_stats=true");
-                request.Headers.UserAgent.ParseAdd("Aoe4Hud/1.0");
+                request.Headers.UserAgent.ParseAdd(UserAgent);
                 using var response = await client.SendAsync(request, token);
                 token.ThrowIfCancellationRequested();
                 if ((int)response.StatusCode == 429) { update(match, "请求过于频繁，请稍后刷新。"); return; }
