@@ -30,10 +30,15 @@ public sealed record Player(string Id, string Name, bool Self, int? Rating, int?
 
 public sealed record Match(string Kind, bool Ongoing, Player[] Allies, Player[] Opponents)
 {
+    public long? GameId { get; init; }
     public bool Missing => Allies.Concat(Opponents).Any(p => p.Mmr == null || p.Rating == null);
 
+    // 单次解析要求双方阵容完整。
+    public static Match Parse(string json, string id) =>
+        ParseAvailable(json, id) ?? throw new InvalidDataException("暂无双方对局数据。");
+
     // 兼容缺少分数或模式统计的对局，自己所在队伍始终在左。
-    public static Match Parse(string json, string id)
+    internal static Match? ParseAvailable(string json, string id)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -42,7 +47,7 @@ public sealed record Match(string Kind, bool Ongoing, Player[] Allies, Player[] 
         if (kind.Contains("ffa")) throw new InvalidDataException("自由混战暂不展示双方阵容。");
         if (kind.Length == 0 || teams.ValueKind != JsonValueKind.Array || teams.GetArrayLength() != 2 ||
             teams.EnumerateArray().Any(t => t.ValueKind != JsonValueKind.Array || t.GetArrayLength() == 0))
-            throw new InvalidDataException("暂无双方对局数据。");
+            return null;
         var players = teams.EnumerateArray().Select(team => team.EnumerateArray().Select(p =>
         {
             var pid = Field(p, "profile_id").ToString();
@@ -55,7 +60,10 @@ public sealed record Match(string Kind, bool Ongoing, Player[] Allies, Player[] 
                 Int(stats, "losses_count"), pct.ValueKind == JsonValueKind.Number ? pct.GetDouble() : null);
         }).ToArray()).ToArray();
         var left = players[1].Any(p => p.Self) ? 1 : 0;
-        return new(kind.ToUpperInvariant(), Field(root, "ongoing").ValueKind == JsonValueKind.True, players[left], players[1-left]);
+        return new(kind.ToUpperInvariant(), Field(root, "ongoing").ValueKind == JsonValueKind.True, players[left], players[1-left])
+        {
+            GameId = long.TryParse(Field(root, "game_id").ToString(), out var gameId) ? gameId : null
+        };
     }
 
     // 缺字段时保留未知值。
@@ -78,7 +86,8 @@ public sealed class MatchClient(HttpClient client, TimeProvider time)
     private static readonly string UserAgent = $"Aoe4Hud/{typeof(MatchClient).Assembly.GetName().Version!.ToString(3)}";
 
     // 对局未开始最多补查五次，分数缺失在一分钟内最多补查六次。
-    public async Task Refresh(string id, MatchQuery query, Action<Match?, string> update, CancellationToken token)
+    public async Task Refresh(string id, MatchQuery query, Action<Match?, string> update, CancellationToken token,
+        long? previousGameId = null)
     {
         if (string.IsNullOrEmpty(id) || !id.All(char.IsAsciiDigit)) { update(null, "请在设置中填写玩家 ID。"); return; }
         int awaiting = 0, metrics = 0;
@@ -97,17 +106,31 @@ public sealed class MatchClient(HttpClient client, TimeProvider time)
                 token.ThrowIfCancellationRequested();
                 if ((int)response.StatusCode == 429) { update(match, "请求过于频繁，请稍后刷新。"); return; }
                 response.EnsureSuccessStatusCode();
-                match = Match.Parse(await response.Content.ReadAsStringAsync(token), id);
-                if (match.Ongoing && match.Missing)
+                var latest = Match.ParseAvailable(await response.Content.ReadAsStringAsync(token), id);
+                // 计时已重开时，上局可能仍标记为进行中，新局也可能暂缺对手。沿用有限补查，避免展示旧阵容。
+                if (query == MatchQuery.InGame && (latest == null || !latest.Ongoing ||
+                    (previousGameId.HasValue && latest.GameId == previousGameId)))
                 {
+                    retry = awaiting++ < 5;
+                    status = retry ? "等待新对局" : "新对局暂未同步，请稍后刷新。";
+                }
+                else if (latest == null)
+                {
+                    update(null, "暂无双方对局数据。");
+                    return;
+                }
+                else if (latest.Ongoing && latest.Missing)
+                {
+                    match = latest;
                     first ??= time.GetTimestamp();
                     retry = query != MatchQuery.Startup && metrics++ < 6 && time.GetElapsedTime(first.Value).TotalSeconds <= 52;
                     status = retry ? "等待分数更新" : "部分分数暂缺";
                 }
                 else
                 {
-                    retry = query == MatchQuery.InGame && !match.Ongoing && awaiting++ < 5;
-                    status = match.Ongoing ? "对局进行中" : retry ? "等待新对局" : "最近一局已结束";
+                    match = latest;
+                    retry = false;
+                    status = match.Ongoing ? "对局进行中" : "最近一局已结束";
                 }
             }
             catch (InvalidDataException e) { update(null, e.Message); return; }

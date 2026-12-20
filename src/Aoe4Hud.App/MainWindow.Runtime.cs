@@ -23,6 +23,7 @@ public partial class MainWindow
     private Forms.NotifyIcon? tray;
     private bool exiting;
     private Match? match;
+    private long? currentGameId, previousGameId;
     private string? lastAlert;
     private long alertUntil, lastTimeSeen;
     private bool calibrating, configuring, inGame;
@@ -258,6 +259,7 @@ public partial class MainWindow
                 if (old.PlayerId != dialog.Draft.PlayerId || (inGame && match == null))
                 {
                     CancelMatch();
+                    if (old.PlayerId != dialog.Draft.PlayerId) currentGameId = previousGameId = null;
                     if (dialog.Draft.PlayerId.Length == 0) UpdateMatch(null, NoPlayer);
                     else if (inGame) RefreshMatch(MatchQuery.InGame);
                     else UpdateMatch(null, "玩家已切换，点击刷新查询。");
@@ -389,6 +391,7 @@ public partial class MainWindow
         running?.Dispose();
         running = null;
         inGame = false;
+        currentGameId = previousGameId = null;
         CancelMatch();
         speaker.Stop();
         lastAlert = lastValid = null;
@@ -407,6 +410,9 @@ public partial class MainWindow
             $"{method}   ·   {clock}有效 {frame.Values.Count}/{frame.Scans.Count}   ·   最近读数 {lastValid ?? "—"}";
         if (frame.NewGame)
         {
+            // 只排除本次连续识别中已确认的上一局，启动快照和遮挡恢复都可能仍是当前局。
+            previousGameId = currentGameId ?? previousGameId;
+            currentGameId = null;
             speaker.Stop();
             lastAlert = null;
             Events.Items.Clear();
@@ -459,7 +465,12 @@ public partial class MainWindow
         try
         {
             await new MatchClient(http, TimeProvider.System).Refresh(workspace.Settings.PlayerId, query,
-                (data, status) => { if (!token.IsCancellationRequested) UpdateMatch(data, status); }, token);
+                (data, status) =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    if (query == MatchQuery.InGame && data?.GameId is long id) currentGameId = id;
+                    UpdateMatch(data, status);
+                }, token, previousGameId);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }

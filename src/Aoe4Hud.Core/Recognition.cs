@@ -36,13 +36,16 @@ public sealed class Recognition(Profile profile)
     {
         if (seconds is not int n) { candidate = null; return (null, false); }
         var delta = n - lastTime;
-        var unusual = lastTime == null || delta < -2 || delta > 5 + (ms - lastSeen) / 500;
-        if (unusual && (candidate == null || n < candidate || n > candidate + 5))
+        var confirmed = candidate is int first && n >= first && n <= first + 5;
+        // 首帧回退超过两秒，次帧仍早于上一局即可确认，避免短局或漏读开局时错过刷新。
+        var rollback = delta < -2 || (confirmed && candidate < lastTime - 2 && delta < 0);
+        var unusual = lastTime == null || rollback || delta > 5 + (ms - lastSeen) / 500;
+        if (unusual && !confirmed)
         {
             candidate = n;
             return (null, false);
         }
-        var restart = lastTime == null || delta < -90 || (n <= 10 && delta < -2) || (delta < -2 && ms - lastSeen > 5000);
+        var restart = lastTime == null || rollback;
         candidate = null;
         lastTime = n;
         lastSeen = ms;
