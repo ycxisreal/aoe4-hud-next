@@ -165,7 +165,7 @@ internal static class Program
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessageW(nint hwnd, int msg, nint wParam, nint lParam);
 
-    private sealed class MatchTransport : HttpMessageHandler
+    private sealed class MatchTransport(params string[] responses) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
 
@@ -173,9 +173,67 @@ internal static class Program
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Requests.Add(request.RequestUri!.PathAndQuery);
-            const string body = """{"kind":"rm_1v1","teams":[[{"profile_id":12,"name":"当前玩家"}],[{"profile_id":34}]]}""";
+            var body = responses.Length == 0
+                ? """{"kind":"rm_1v1","teams":[[{"profile_id":12,"name":"当前玩家"}],[{"profile_id":34}]]}"""
+                : responses[Math.Min(Requests.Count - 1, responses.Length - 1)];
             return Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) });
         }
+    }
+
+    private sealed class TimerSource : IFrameSource
+    {
+        private readonly string[] times = ["01:04", "01:05", "", "00:15", "00:16", "00:17", "00:18", "00:02", "00:03"];
+        private int index;
+        public string Method => "计时回放";
+
+        // 回放短暂结算画面、下一局和再次重开，最后停在第三局。
+        public Dictionary<Guid, Scan> Read(ScreenReader reader, Profile profile, CancellationToken token)
+        {
+            var timer = profile.Variables.First(v => v.Format == ReadFormat.Timer);
+            return new() { [timer.Id] = new(times[Math.Min(index++, times.Length - 1)], 99) };
+        }
+
+        // 内存数据源无需释放采集设备。
+        public void Dispose() { }
+    }
+
+    // 经由真实调度器、控制台和 HUD 验证自动查询次数与旧阵容过滤。
+    private static void VerifyRematch(string temp)
+    {
+        var model = Workspace.Create();
+        model.Settings.PlayerId = "12";
+        model.Settings.Hz = 2;
+        model.Settings.Speech = false;
+        var p = model.Profiles[0];
+        p.Variables[9] = p.Variables[9] with { Area = new Region(0, 0, 0.1, 0.1) };
+        // 启动快照与首局相同，第三局接口仍停留在第二局。
+        string Game(int id) => JsonSerializer.Serialize(new { game_id = id, kind = "rm_1v1", ongoing = true,
+            teams = new[] { 12, id }.Select(n => new[] { new { profile_id = n, name = $"玩家{n}", rating = 1300, mmr = 1400 } }) });
+        var http = new MatchTransport(Game(100), Game(100), Game(101), Game(101));
+        var console = new MainWindow(new WorkspaceStore(Path.Combine(temp, "rematch.json")), model, () => new TimerSource(), http);
+        console.StartDesktop();
+        var hud = Application.Current.Windows.OfType<Hud>().Single();
+        hud.Run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var deadline = Environment.TickCount64 + 9000;
+        // 等到指定计时帧已在界面显示，避免只检查后台识别结果。
+        void WaitForTime(string time)
+        {
+            while (!console.LiveStatus.Text.Contains($"计时回放   ·   {time}") && Environment.TickCount64 < deadline)
+            {
+                console.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(10);
+            }
+            if (!console.LiveStatus.Text.Contains($"计时回放   ·   {time}")) throw new TimeoutException($"未收到计时帧 {time}");
+        }
+        WaitForTime("01:05");
+        Check(http.Requests.Count == 2 && console.Teams.Text.Contains("玩家100"), "首局与启动快照相同仍展示");
+        WaitForTime("00:18");
+        Check(http.Requests.Count == 3 && console.Teams.Text.Contains("玩家101") && hud.Versus.IsVisible,
+            "短局重开自动加载第二局，正常走时不重复查询");
+        WaitForTime("00:03");
+        Check(http.Requests.Count == 4 && console.Teams.Text == "" && hud.Notice.Text == "等待新对局",
+            "再次重开不将第二局误作第三局");
+        console.ExitDesktop();
     }
 
     // 从真实设置入口选择历史记录，验证删除、取消以及保存后重新加载的结果。
@@ -390,6 +448,7 @@ internal static class Program
         var temp = Directory.CreateTempSubdirectory();
         VerifyDesktopLifecycle(temp.FullName);
         VerifyPlayers(temp.FullName);
+        VerifyRematch(temp.FullName);
         var window = new MainWindow(new WorkspaceStore(Path.Combine(temp.FullName, "test.json")), model);
         new WindowInteropHelper(window).EnsureHandle();
         Replay(temp.FullName);

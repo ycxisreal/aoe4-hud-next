@@ -118,9 +118,25 @@ internal static partial class Program
         scans[timer] = new("00:02",99);
         Check(!engine.Push(scans,8000).NewGame && engine.Push(scans,9000).NewGame &&
             engine.Push(scans,11000).Alerts.Single().Message == "有闲置村民","时间回退触发新局并清除冷却");
+
+        // 按每秒一次的实际采集频率回放，覆盖短局重开、单帧误读和局间等待。
+        engine = new Recognition(p);
+        Frame ReadClock(string text, long ms) => engine.Push(new() { [timer] = new(text, 99) }, ms);
+        ReadClock("01:01", 0);
+        ReadClock("01:02", 1000);
+        Check(ReadClock("00:12", 2000).Timer == null && !ReadClock("01:04", 3000).NewGame &&
+            !ReadClock("01:02", 4000).NewGame && !ReadClock("01:05", 5000).NewGame, "单帧误读和两秒抖动不重开");
+        Check(ReadClock("00:15", 6000).Timer == null && ReadClock("00:16", 7000).NewGame &&
+            !ReadClock("00:17", 8000).NewGame, "回退不足九十秒且错过开局十秒仍只触发一次");
+        engine.Push([], 9000);
+        Check(ReadClock("00:03", 90000).Timer == null && ReadClock("00:04", 91000).NewGame,
+            "长时间停留在结算或大厅后确认新局");
+        ReadClock("00:05", 92000);
+        Check(ReadClock("00:02", 93000).Timer == null && ReadClock("00:03", 94000).NewGame,
+            "确认帧进入两秒容差时保留首帧回退判断");
     }
 
-    private sealed class FakeHttp(string body) : HttpMessageHandler
+    private sealed class FakeHttp(params string[] bodies) : HttpMessageHandler
     {
         public int Count;
         // 模拟成功、缺失和延迟补全，检查请求参数。
@@ -129,7 +145,7 @@ internal static partial class Program
             if (r.RequestUri?.PathAndQuery != "/api/v0/players/5/games/last?include_stats=true") throw new Exception("接口路径");
             var version = typeof(MatchClient).Assembly.GetName().Version!.ToString(3);
             if (r.Headers.UserAgent.ToString() != $"Aoe4Hud/{version}") throw new Exception("对局请求版本不一致");
-            Count++;
+            var body = bodies[Math.Min(Count++, bodies.Length - 1)];
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         }
     }
@@ -168,6 +184,20 @@ internal static partial class Program
             await new MatchClient(http,new Clock()).Refresh("5", MatchQuery.Startup, (_,_) => {}, default);
             Check(transport.Count == 1, ongoing ? "启动查询缺分不补查" : "启动查询已结束的对局不重试");
         }
+        // 同一局的旧缓存依然标记进行中，随后短暂缺队，最终返回新阵容。
+        string Game(long gameId) => JsonSerializer.Serialize(new { game_id = gameId, kind = "rm_4v4", ongoing = true,
+            teams = teams.Select(t => t.Select(p => new { p.profile_id, p.rating, mmr = 1500 })) });
+        var sync = new FakeHttp(Game(100), """{"kind":"rm_4v4","ongoing":true,"teams":[[],[]]}""", Game(101));
+        using var session = new HttpClient(sync);
+        var updates = new List<long?>();
+        await new MatchClient(session, new Clock()).Refresh("5", MatchQuery.InGame,
+            (m, _) => updates.Add(m?.GameId), default, previousGameId: 100);
+        Check(sync.Count == 3 && updates.SequenceEqual([null, null, 101L]), "旧局仍进行中或缺队时补查，直到新阵容同步");
+        sync.Count = 0;
+        updates.Clear();
+        await new MatchClient(session, new Clock()).Refresh("5", MatchQuery.Manual,
+            (m, _) => updates.Add(m?.GameId), default, previousGameId: 100);
+        Check(sync.Count == 1 && updates.Single() == 100, "手动刷新不排除最近一局");
         Reject<InvalidDataException>(() => Match.Parse("""{"kind":"qm_ffa"}""","5"), "混战不展示");
     }
 }
